@@ -81,7 +81,7 @@ AWS 자격 증명은 `aws-config`의 프로필 로딩에 맡긴다(`credential_p
 | 변수 | 뜻 | 기본값 |
 |---|---|---|
 | `SONIOX_API_KEY` | Soniox 프로젝트 키 | 없음(필수) |
-| `AWS_PROFILE` | Roles Anywhere 프로필 이름 | 없음(필수) |
+| `AWS_PROFILE` | Roles Anywhere 프로필 이름. 사용자가 `coding-agents`로 정했다(`.env.example`에 적는다). 2026-11-30에 이 프로필로 `ap-northeast-2`에서 Haiku 5.5 Converse 호출이 되는 것을 확인했다. | 없음(필수) |
 | `AWS_REGION` | Bedrock 리전 | `ap-northeast-2` |
 | `BEDROCK_MODEL_ID` | 모델 | `global.anthropic.claude-haiku-5-5` |
 
