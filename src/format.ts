@@ -18,9 +18,13 @@ export function clockTime(now: Date): string {
  * 대화 상자에 보일 마린의 문장.
  * TTS 타임스탬프는 전처리된 글자 기준이라 원문과 조금 다를 수 있어, 글자 수만 맞춰 원문을 자른다.
  */
+/** 끊긴 답변에서 실제로 소리로 나간 부분. 타임스탬프가 없으면 말한 것이 없다고 본다. */
+export function spokenReply(assistantText: string, timing: Timestamps, playedSeconds: number): string {
+  return assistantText.slice(0, spokenPrefix(timing.characters, timing.endTimes, playedSeconds).length);
+}
+
 export function visibleReply(assistantText: string, phase: Phase, timing: Timestamps, playedSeconds: number): string {
   if (phase === 'thinking') return '';
   if (phase !== 'speaking' || timing.characters.length === 0) return assistantText;
-  const spokenLength = spokenPrefix(timing.characters, timing.endTimes, playedSeconds).length;
-  return assistantText.slice(0, spokenLength);
+  return spokenReply(assistantText, timing, playedSeconds);
 }

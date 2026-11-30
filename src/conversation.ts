@@ -21,7 +21,9 @@ export type Event =
   | { type: 'playbackStarted'; turn: number }
   | { type: 'playbackEnded'; turn: number }
   | { type: 'interrupted'; spokenText: string }
-  | { type: 'failed'; message: string };
+  | { type: 'failed'; message: string }
+  /** 대화 흐름과 무관한 문제(기록 저장 실패 등)를 알린다. 턴은 그대로 간다. */
+  | { type: 'notice'; message: string };
 
 export const MAX_HISTORY = 40;
 
@@ -86,6 +88,8 @@ export function reduce(state: State, event: Event): State {
         history: appendMessage(state.history, { role: 'assistant', text: event.spokenText }),
         assistantText: event.spokenText,
       };
+    case 'notice':
+      return { ...state, error: event.message };
     case 'failed':
       return {
         ...state,

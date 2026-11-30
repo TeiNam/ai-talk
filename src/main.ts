@@ -2,7 +2,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { loadMeshAvatar } from 'mesh-avatar';
 import { appendTranscript, chatCancel, chatStream, checkConfig, errorMessage, reportError } from './backend';
 import { initialState, reduce, shouldInterrupt, type Event, type Language, type Message, type State } from './conversation';
-import { clockTime, sessionName, visibleReply } from './format';
+import { clockTime, sessionName, spokenReply, visibleReply } from './format';
 import { createPlayer, SAMPLE_RATE, type Player } from './player';
 import { startListening, startSpeaking, type Listener, type Speaker, type Timestamps } from './soniox';
 
@@ -77,15 +77,19 @@ const fail = (context: string, error: unknown) => {
 const record = (role: Message['role'], language: Language, text: string) => {
   if (!text.trim()) return;
   appendTranscript({ session: SESSION, time: clockTime(new Date()), language, role, text })
-    .catch((error: unknown) => fail('대화 기록 실패', error));
+    .catch((error: unknown) => {
+      // 기록이 안 돼도 대화는 계속한다. 턴을 건드리지 않고 알리기만 한다.
+      reportError('대화 기록 실패', error);
+      dispatch({ type: 'notice', message: errorMessage(error) });
+    });
 };
 
-/** 진행 중인 답변을 멈추고 치운다. 소리로 나간 부분까지의 문장을 돌려준다. */
+/** 진행 중인 답변을 멈추고 치운다. 소리로 나간 부분을 기록하고 돌려준다. */
 const dropReply = (): string => {
   if (!reply) return '';
   const current = reply;
   reply = null;
-  const spoken = visibleReply(state.assistantText, state.phase, current.timing, current.player.playedSeconds());
+  const spoken = spokenReply(state.assistantText, current.timing, current.player.playedSeconds());
   current.player.stop();
   current.speaker.then(speaker => speaker.cancel()).catch(() => {
     // 연결에 실패한 스트림은 취소할 것이 없다. 실패 자체는 startReply가 알린다.
@@ -94,10 +98,12 @@ const dropReply = (): string => {
   session?.listener.sendAgentText('', true);
   avatar?.setVoiceLevel(0);
   avatar?.setSpeaking(false);
+  record('assistant', current.language, spoken);
   return spoken;
 };
 
 const startReply = () => {
+  dropReply(); // 남아 있는 답변이 있으면 겹쳐 나오지 않게 먼저 치운다.
   const turn = state.turn;
   const language = dom.language.value as Language;
   const audio = session?.audio;
@@ -105,7 +111,8 @@ const startReply = () => {
   const isCurrent = () => reply?.turn === turn;
   const failReply = (context: string, error: unknown) => {
     if (!isCurrent()) return;
-    dropReply();
+    // 소리로 나간 부분은 기록과 대화 이력에 남기고 나서 실패를 알린다.
+    dispatch({ type: 'interrupted', spokenText: dropReply() });
     fail(context, error);
   };
 
@@ -170,23 +177,22 @@ const startReply = () => {
 const onPartial = (text: string) => {
   const event: Event = { type: 'userPartial', text };
   if (shouldInterrupt(state, event)) {
-    const language = reply?.language;
-    const spokenText = dropReply();
-    if (language) record('assistant', language, spokenText);
-    dispatch({ type: 'interrupted', spokenText });
+    dispatch({ type: 'interrupted', spokenText: dropReply() });
   }
   dispatch(event);
 };
 
 const onTurnEnd = (text: string) => {
+  const turnBefore = state.turn;
   dispatch({ type: 'userTurnEnded', text });
-  if (state.phase !== 'thinking') return;
+  // 빈 턴은 리듀서가 무시한다. 턴이 올라갔을 때만 답변을 시작한다.
+  if (state.turn === turnBefore) return;
   record('user', dom.language.value as Language, text);
   startReply();
 };
 
 const stop = () => {
-  dropReply();
+  if (reply) dispatch({ type: 'interrupted', spokenText: dropReply() });
   session?.listener.stop();
   session?.audio.close().catch((error: unknown) => reportError('오디오 종료 실패', error));
   session = null;

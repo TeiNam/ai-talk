@@ -8,6 +8,16 @@ const TTS_MODEL = 'tts-rt-v2';
 const END_TOKEN = '<end>';
 const LANGUAGE_HINTS: Language[] = ['en', 'ja', 'ko'];
 
+/** 연결이 끊기면 SDK가 임시 키를 새로 받아 다시 연결한다. 재시도를 다 쓰면 error 이벤트가 온다. */
+export const STT_OPTIONS = {
+  model: STT_MODEL,
+  language_hints: LANGUAGE_HINTS,
+  enable_language_identification: true,
+  enable_endpoint_detection: true,
+  enable_agent_text_input: true,
+  auto_reconnect: true,
+} as const;
+
 /** Soniox 음성은 모든 언어를 말한다. 언어별로 바꾸고 싶으면 여기만 고친다. */
 export const VOICES: Record<Language, string> = { en: 'Nora', ja: 'Nora', ko: 'Nora' };
 
@@ -47,11 +57,8 @@ export async function startListening(handlers: ListenHandlers): Promise<Listener
   };
 
   const recording = client.realtime.record({
-    model: STT_MODEL,
-    language_hints: LANGUAGE_HINTS,
-    enable_language_identification: true,
-    enable_endpoint_detection: true,
-    enable_agent_text_input: true,
+    ...STT_OPTIONS,
+    language_hints: [...LANGUAGE_HINTS],
     source: new MicrophoneSource({
       constraints: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
     }),
@@ -62,9 +69,9 @@ export async function startListening(handlers: ListenHandlers): Promise<Listener
     handlers.onPartial(folded.partial);
     if (folded.ended) endTurn();
   });
-  // SDK가 <end> 토큰 대신 이벤트로만 알려 주는 경우를 대비한다. 빈 턴은 받는 쪽이 무시한다.
+  // SDK는 <end> 토큰을 결과에서 걸러 내고 이 이벤트로 턴 종료를 알린다.
   recording.on('endpoint', () => {
-    if (finalText) endTurn();
+    if (finalText.trim()) endTurn();
   });
   recording.on('error', error => handlers.onError(errorMessage(error)));
 

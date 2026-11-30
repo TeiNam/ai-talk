@@ -60,3 +60,9 @@ test('reduce는 입력 상태를 변경하지 않는다', () => {
   reduce(before, { type: 'interrupted', spokenText: 'x' });
   expect(before).toEqual(copy);
 });
+
+test('알림은 오류 문구만 바꾸고 진행 중인 턴을 건드리지 않는다', () => {
+  const before = run([...said('hi'), { type: 'assistantDelta', turn: 1, text: 'Hel' }, { type: 'playbackStarted', turn: 1 }]);
+  const after = reduce(before, { type: 'notice', message: '기록 실패' });
+  expect(after).toEqual({ ...before, error: '기록 실패' });
+});
