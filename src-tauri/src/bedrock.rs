@@ -14,7 +14,7 @@ use tauri::ipc::Channel;
 use tokio::sync::OnceCell;
 
 use crate::config::Config;
-use crate::prompt::system_prompt;
+use crate::prompt::{system_prompt, validate_name};
 
 /// 회화 답변은 1~3문장이므로 이 정도면 충분하다.
 const MAX_TOKENS: i32 = 300;
@@ -111,14 +111,15 @@ async fn stream_reply(
 #[tauri::command]
 pub async fn chat_stream(
     language: String,
+    name: String,
     messages: Vec<ChatMessage>,
     on_event: Channel<ChatEvent>,
     config: State<'_, Result<Config, String>>,
     chat: State<'_, ChatState>,
 ) -> Result<(), String> {
     let config = config.inner().as_ref().map_err(Clone::clone)?.clone();
-    let system =
-        system_prompt(&language).ok_or_else(|| format!("지원하지 않는 언어: {language}"))?;
+    let system = system_prompt(&language, validate_name(&name)?)
+        .ok_or_else(|| format!("지원하지 않는 언어: {language}"))?;
     let messages = to_bedrock_messages(&messages)?;
     let client = chat
         .client

@@ -3,7 +3,7 @@ import { loadMeshAvatar, openAvatar } from 'mesh-avatar';
 import { avatarFileProblem, clearSavedAvatar, loadSavedAvatar, saveAvatar } from './avatar-store';
 import { appendTranscript, chatCancel, chatStream, checkConfig, errorMessage, reportError } from './backend';
 import { initialState, reduce, shouldInterrupt, type Event, type Language, type Message, type State } from './conversation';
-import { clockTime, sessionName, spokenReply, visibleReply } from './format';
+import { cleanName, clockTime, displayName, sessionName, spokenReply, visibleReply } from './format';
 import { createPlayer, SAMPLE_RATE, type Player } from './player';
 import { startListening, startSpeaking, type Listener, type Speaker, type Timestamps } from './soniox';
 
@@ -24,7 +24,7 @@ const dom = {
   nameTag: element<HTMLSpanElement>('name-tag'),
   settings: element<HTMLDivElement>('settings'),
   settingsToggle: element<HTMLButtonElement>('settings-toggle'),
-  characterName: element<HTMLSpanElement>('character-name'),
+  characterName: element<HTMLInputElement>('character-name'),
   characterFile: element<HTMLInputElement>('character-file'),
   characterPick: element<HTMLButtonElement>('character-pick'),
   characterReset: element<HTMLButtonElement>('character-reset'),
@@ -40,6 +40,7 @@ const NO_TIMING: Timestamps = { characters: [], endTimes: [] };
 const SESSION = sessionName(new Date());
 const DEFAULT_AVATAR_URL = '/avatars/marin.mavatar';
 const DEFAULT_CHARACTER_NAME = '마린';
+const NAME_KEY = 'characterName';
 
 /** 마린이 답하는 한 턴 동안 살아 있는 것들. */
 type Reply = {
@@ -57,6 +58,9 @@ let state = initialState;
 let avatar: Avatar | null = null;
 let session: { listener: Listener; audio: AudioContext } | null = null;
 let reply: Reply | null = null;
+// 지금 캐릭터의 원래 이름과, 화면·AI·기록에 실제로 쓰는 이름(설정에서 바꿀 수 있다).
+let defaultName = DEFAULT_CHARACTER_NAME;
+let characterName = DEFAULT_CHARACTER_NAME;
 
 const lastText = (role: Message['role']): string =>
   state.history.findLast(message => message.role === role)?.text ?? '';
@@ -92,7 +96,7 @@ const notify = (context: string, error: unknown) => {
 
 const record = (role: Message['role'], language: Language, text: string) => {
   if (!text.trim()) return;
-  appendTranscript({ session: SESSION, time: clockTime(new Date()), language, role, text })
+  appendTranscript({ session: SESSION, time: clockTime(new Date()), language, role, name: characterName, text })
     .catch((error: unknown) => notify('대화 기록 실패', error));
 };
 
@@ -175,7 +179,7 @@ const startReply = () => {
       // 연결 실패는 위의 speaker.catch가 알린다.
     });
   };
-  chatStream(language, state.history, {
+  chatStream(language, characterName, state.history, {
     onDelta: text => {
       if (!isCurrent()) return;
       dispatch({ type: 'assistantDelta', turn, text });
@@ -242,6 +246,13 @@ dom.close.addEventListener('click', () => {
   getCurrentWindow().close().catch((error: unknown) => reportError('창 닫기 실패', error));
 });
 
+/** 설정에서 정한 이름이 있으면 그것을, 없으면 캐릭터의 원래 이름을 쓴다. */
+const applyName = () => {
+  characterName = cleanName(localStorage.getItem(NAME_KEY) ?? '') ?? defaultName;
+  dom.nameTag.textContent = characterName;
+  dom.characterName.value = characterName;
+};
+
 /** 캐릭터를 바꾼다(null이면 기본 캐릭터). 쓸 수 없는 파일이면 지금 캐릭터를 둔 채로 던진다. */
 const showCharacter = async (file: Blob | null) => {
   const source = file ?? DEFAULT_AVATAR_URL;
@@ -252,9 +263,8 @@ const showCharacter = async (file: Blob | null) => {
   const loaded = await loadMeshAvatar(dom.canvas, source);
   loaded.setSpeaking(state.phase === 'speaking');
   avatar = loaded;
-  const name = file ? loaded.package.manifest.name : DEFAULT_CHARACTER_NAME;
-  dom.nameTag.textContent = name;
-  dom.characterName.textContent = name;
+  defaultName = file ? displayName(loaded.package.manifest.name) : DEFAULT_CHARACTER_NAME;
+  applyName();
 };
 
 /** 바꾸는 데 성공하면 true. 실패하면 알리고, 화면이 비지 않게 기본 캐릭터를 띄운다. */
@@ -278,6 +288,13 @@ dom.settingsToggle.addEventListener('click', () => {
   dom.settings.hidden = !dom.settings.hidden;
   dom.settingsToggle.setAttribute('aria-expanded', String(!dom.settings.hidden));
 });
+dom.characterName.addEventListener('change', () => {
+  const name = cleanName(dom.characterName.value);
+  // 비우면 캐릭터의 원래 이름으로 돌아간다.
+  if (name) localStorage.setItem(NAME_KEY, name);
+  else localStorage.removeItem(NAME_KEY);
+  applyName();
+});
 dom.characterPick.addEventListener('click', () => dom.characterFile.click());
 dom.characterFile.addEventListener('change', async () => {
   const file = dom.characterFile.files?.[0];
@@ -289,11 +306,16 @@ dom.characterFile.addEventListener('change', async () => {
     return;
   }
   if (await changeCharacter(file)) {
+    // 새 캐릭터는 자기 이름으로 시작한다.
+    localStorage.removeItem(NAME_KEY);
+    applyName();
     await saveAvatar(file).catch((error: unknown) => notify('캐릭터 저장 실패', error));
   }
 });
 dom.characterReset.addEventListener('click', async () => {
   if (await changeCharacter(null)) {
+    localStorage.removeItem(NAME_KEY);
+    applyName();
     await clearSavedAvatar().catch((error: unknown) => notify('캐릭터 설정 초기화 실패', error));
   }
 });

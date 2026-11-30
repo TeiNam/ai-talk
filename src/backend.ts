@@ -29,14 +29,14 @@ export function tempKey(usage: KeyUsage): Promise<string> {
   return invoke('soniox_temp_key', { usage });
 }
 
-export function chatStream(language: Language, messages: Message[], handlers: ChatHandlers): Promise<void> {
+export function chatStream(language: Language, name: string, messages: Message[], handlers: ChatHandlers): Promise<void> {
   const onEvent = new Channel<ChatEvent>();
   onEvent.onmessage = event => {
     if (event.type === 'delta') handlers.onDelta(event.text);
     else if (event.type === 'done') handlers.onDone();
     else handlers.onError(event.message);
   };
-  return invoke('chat_stream', { language, messages, onEvent });
+  return invoke('chat_stream', { language, name, messages, onEvent });
 }
 
 export function chatCancel(): Promise<void> {
@@ -50,6 +50,8 @@ export type TranscriptEntry = {
   time: string;
   language: Language;
   role: Message['role'];
+  /** 캐릭터 이름. 마린 쪽 줄의 화자로 적힌다. */
+  name: string;
   text: string;
 };
 

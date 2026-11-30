@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { clockTime, sessionName, spokenReply, visibleReply } from './format';
+import { cleanName, clockTime, displayName, sessionName, spokenReply, visibleReply } from './format';
 
 test('세션 이름과 시각은 현지 시각을 0으로 채워 만든다', () => {
   const at = new Date(2026, 10, 30, 3, 4, 5);
@@ -29,4 +29,22 @@ test('끊긴 답변은 소리로 나간 글자 수만큼만 남긴다', () => {
 
 test('타임스탬프가 오기 전에 끊기면 말한 것이 없다', () => {
   expect(spokenReply('Hi you there', { characters: [], endTimes: [] }, 0.3)).toBe('');
+});
+
+test('아바타 이름에서 괄호 설명은 뺀다', () => {
+  expect(displayName('Miko (qipao)')).toBe('Miko');
+  expect(displayName('marin')).toBe('marin');
+  expect(displayName('(qipao)')).toBe('qipao');
+});
+
+test('이름은 글자·숫자와 몇 가지 기호만 남기고 30자로 자른다', () => {
+  expect(cleanName('  미코  짱 ')).toBe('미코 짱');
+  expect(cleanName('**Mi*ko**\n# x')).toBe('Miko x');
+  expect(cleanName('a'.repeat(40))).toBe('a'.repeat(30));
+  expect(cleanName("Anne-Marie O'Neil Jr.")).toBe("Anne-Marie O'Neil Jr.");
+});
+
+test('남는 글자가 없으면 이름이 아니다', () => {
+  expect(cleanName('   ')).toBeNull();
+  expect(cleanName('()[]')).toBeNull();
 });

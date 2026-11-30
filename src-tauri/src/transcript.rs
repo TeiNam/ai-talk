@@ -4,6 +4,7 @@ use std::io::Write;
 use tauri::State;
 
 use crate::config::Config;
+use crate::prompt::validate_name;
 
 const LANGUAGES: [&str; 3] = ["en", "ja", "ko"];
 
@@ -25,7 +26,14 @@ fn session_file_name(session: &str) -> Result<String, String> {
     }
 }
 
-pub fn format_line(time: &str, language: &str, role: &str, text: &str) -> Result<String, String> {
+pub fn format_line(
+    time: &str,
+    language: &str,
+    role: &str,
+    name: &str,
+    text: &str,
+) -> Result<String, String> {
+    let name = validate_name(name)?;
     if !matches_pattern(time, "dd:dd:dd") {
         return Err("시각 형식이 올바르지 않습니다".to_string());
     }
@@ -34,7 +42,7 @@ pub fn format_line(time: &str, language: &str, role: &str, text: &str) -> Result
     }
     let speaker = match role {
         "user" => "나",
-        "assistant" => "마린",
+        "assistant" => name,
         other => return Err(format!("알 수 없는 역할: {other}")),
     };
     let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -50,12 +58,13 @@ pub fn append_transcript(
     time: String,
     language: String,
     role: String,
+    name: String,
     text: String,
     config: State<'_, Result<Config, String>>,
 ) -> Result<(), String> {
     let config = config.inner().as_ref().map_err(Clone::clone)?;
     let file_name = session_file_name(&session)?;
-    let line = format_line(&time, &language, &role, &text)?;
+    let line = format_line(&time, &language, &role, &name, &text)?;
     let failed = |e: std::io::Error| format!("대화 기록을 저장하지 못했습니다: {e}");
     create_dir_all(&config.transcript_dir).map_err(failed)?;
     let mut file = OpenOptions::new()
@@ -73,29 +82,30 @@ mod tests {
     #[test]
     fn line_has_time_language_speaker_and_text() {
         assert_eq!(
-            format_line("23:41:05", "en", "user", "I goed there.").unwrap(),
+            format_line("23:41:05", "en", "user", "미코", "I goed there.").unwrap(),
             "- 23:41:05 [en] **나**: I goed there.\n"
         );
         assert_eq!(
-            format_line("23:41:09", "ja", "assistant", "そうですか。").unwrap(),
-            "- 23:41:09 [ja] **마린**: そうですか。\n"
+            format_line("23:41:09", "ja", "assistant", "미코", "そうですか。").unwrap(),
+            "- 23:41:09 [ja] **미코**: そうですか。\n"
         );
     }
 
     #[test]
     fn newlines_cannot_break_the_list() {
         assert_eq!(
-            format_line("00:00:00", "ko", "user", "a\nb").unwrap(),
+            format_line("00:00:00", "ko", "user", "미코", "a\nb").unwrap(),
             "- 00:00:00 [ko] **나**: a b\n"
         );
     }
 
     #[test]
     fn bad_input_is_rejected() {
-        assert!(format_line("00:00:00", "en", "system", "x").is_err());
-        assert!(format_line("00:00:00", "fr", "user", "x").is_err());
-        assert!(format_line("00:00:00", "en", "user", "  ").is_err());
-        assert!(format_line("0:0:0\n# x", "en", "user", "x").is_err());
+        assert!(format_line("00:00:00", "en", "system", "미코", "x").is_err());
+        assert!(format_line("00:00:00", "fr", "user", "미코", "x").is_err());
+        assert!(format_line("00:00:00", "en", "user", "미코", "  ").is_err());
+        assert!(format_line("00:00:00", "en", "assistant", "**x**", "hi").is_err());
+        assert!(format_line("0:0:0\n# x", "en", "user", "미코", "x").is_err());
     }
 
     #[test]
