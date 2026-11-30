@@ -29,7 +29,11 @@ export type ListenHandlers = {
   onError(message: string): void;
 };
 
-export type Listener = { stop(): void };
+export type Listener = {
+  stop(): void;
+  /** 마린이 말하는 글자를 알려 준다. 스피커 소리가 사용자의 말로 인식되는 것을 줄인다. */
+  sendAgentText(text: string, isEndOfTurn: boolean): void;
+};
 
 export async function startListening(handlers: ListenHandlers): Promise<Listener> {
   const client = new SonioxClient({ api_key: () => tempKey('transcribe_websocket') });
@@ -47,6 +51,7 @@ export async function startListening(handlers: ListenHandlers): Promise<Listener
     language_hints: LANGUAGE_HINTS,
     enable_language_identification: true,
     enable_endpoint_detection: true,
+    enable_agent_text_input: true,
     source: new MicrophoneSource({
       constraints: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
     }),
@@ -63,7 +68,10 @@ export async function startListening(handlers: ListenHandlers): Promise<Listener
   });
   recording.on('error', error => handlers.onError(errorMessage(error)));
 
-  return { stop: () => recording.cancel() };
+  return {
+    stop: () => recording.cancel(),
+    sendAgentText: (text, isEndOfTurn) => recording.sendAgentText(text, { end_of_segment: isEndOfTurn }),
+  };
 }
 
 export type Timestamps = { characters: string[]; endTimes: number[] };

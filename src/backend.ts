@@ -56,3 +56,11 @@ export type TranscriptEntry = {
 export function appendTranscript(entry: TranscriptEntry): Promise<void> {
   return invoke('append_transcript', entry);
 }
+
+/** 웹뷰 콘솔은 터미널에서 보이지 않으므로 오류를 Rust 로그로도 남긴다. */
+export function reportError(context: string, error: unknown): void {
+  console.error(context, error);
+  invoke('report_error', { message: `${context}: ${errorMessage(error)}` }).catch(() => {
+    // 로그 전송 실패까지 알릴 곳은 없다. 화면 오류 표시는 호출한 쪽이 한다.
+  });
+}

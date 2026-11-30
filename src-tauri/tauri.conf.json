@@ -14,13 +14,19 @@
     "windows": [
       {
         "title": "Talk with Marin",
-        "width": 480,
-        "height": 800
+        "width": 420,
+        "height": 640,
+        "decorations": false,
+        "transparent": true,
+        "alwaysOnTop": true,
+        "resizable": false,
+        "shadow": false
       }
     ],
     "security": {
-      "csp": null
-    }
+      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost wss://stt-rt.soniox.com wss://tts-rt.soniox.com; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:"
+    },
+    "macOSPrivateApi": true
   },
   "bundle": {
     "active": true,

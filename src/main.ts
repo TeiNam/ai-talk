@@ -1,4 +1,10 @@
+import { getCurrentWindow } from '@tauri-apps/api/window';
 import { loadMeshAvatar } from 'mesh-avatar';
+import { appendTranscript, chatCancel, chatStream, checkConfig, errorMessage, reportError } from './backend';
+import { initialState, reduce, shouldInterrupt, type Event, type Language, type Message, type State } from './conversation';
+import { clockTime, sessionName, visibleReply } from './format';
+import { createPlayer, SAMPLE_RATE, type Player } from './player';
+import { startListening, startSpeaking, type Listener, type Speaker, type Timestamps } from './soniox';
 
 const element = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id);
@@ -6,28 +12,227 @@ const element = <T extends HTMLElement>(id: string): T => {
   return found as T;
 };
 
-const canvas = element<HTMLCanvasElement>('avatar');
-const status = element<HTMLSpanElement>('status');
-const toggle = element<HTMLButtonElement>('toggle');
-
-const showStatus = (text: string, isError = false) => {
-  status.textContent = text;
-  status.classList.toggle('error', isError);
+const dom = {
+  canvas: element<HTMLCanvasElement>('avatar'),
+  user: element<HTMLSpanElement>('subtitle-user'),
+  reply: element<HTMLParagraphElement>('subtitle-assistant'),
+  language: element<HTMLSelectElement>('language'),
+  status: element<HTMLSpanElement>('status'),
+  toggle: element<HTMLButtonElement>('toggle'),
+  close: element<HTMLButtonElement>('close'),
 };
 
-loadMeshAvatar(canvas, '/avatars/marin.mavatar').catch((error: unknown) => {
-  console.error('아바타 로딩 실패:', error);
-  showStatus('아바타를 불러오지 못했습니다.', true);
+const STATUS_TEXT: Record<State['phase'], string> = {
+  idle: '',
+  listening: '듣는 중',
+  thinking: '생각 중',
+  speaking: '말하는 중',
+};
+const NO_TIMING: Timestamps = { characters: [], endTimes: [] };
+const SESSION = sessionName(new Date());
+
+/** 마린이 답하는 한 턴 동안 살아 있는 것들. */
+type Reply = {
+  turn: number;
+  language: Language;
+  player: Player;
+  speaker: Promise<Speaker>;
+  timing: Timestamps;
+};
+
+type Avatar = Awaited<ReturnType<typeof loadMeshAvatar>>;
+
+// 앱 전체에서 바뀌는 값은 여기 네 개뿐이다. 대화 상태는 reduce로만 바꾼다.
+let state = initialState;
+let avatar: Avatar | null = null;
+let session: { listener: Listener; audio: AudioContext } | null = null;
+let reply: Reply | null = null;
+
+const lastText = (role: Message['role']): string =>
+  state.history.findLast(message => message.role === role)?.text ?? '';
+
+const render = () => {
+  dom.user.textContent = state.userPartial || lastText('user');
+  dom.reply.textContent = visibleReply(
+    state.assistantText || lastText('assistant'),
+    state.phase,
+    reply?.timing ?? NO_TIMING,
+    reply?.player.playedSeconds() ?? 0,
+  );
+  dom.status.textContent = state.error ?? STATUS_TEXT[state.phase];
+  dom.status.classList.toggle('error', state.error !== null);
+  dom.toggle.textContent = state.phase === 'idle' ? '대화 시작' : '대화 중지';
+};
+
+const dispatch = (event: Event) => {
+  state = reduce(state, event);
+  render();
+};
+
+const fail = (context: string, error: unknown) => {
+  reportError(context, error);
+  dispatch({ type: 'failed', message: errorMessage(error) });
+};
+
+const record = (role: Message['role'], language: Language, text: string) => {
+  if (!text.trim()) return;
+  appendTranscript({ session: SESSION, time: clockTime(new Date()), language, role, text })
+    .catch((error: unknown) => fail('대화 기록 실패', error));
+};
+
+/** 진행 중인 답변을 멈추고 치운다. 소리로 나간 부분까지의 문장을 돌려준다. */
+const dropReply = (): string => {
+  if (!reply) return '';
+  const current = reply;
+  reply = null;
+  const spoken = visibleReply(state.assistantText, state.phase, current.timing, current.player.playedSeconds());
+  current.player.stop();
+  current.speaker.then(speaker => speaker.cancel()).catch(() => {
+    // 연결에 실패한 스트림은 취소할 것이 없다. 실패 자체는 startReply가 알린다.
+  });
+  chatCancel().catch((error: unknown) => reportError('답변 중단 실패', error));
+  session?.listener.sendAgentText('', true);
+  avatar?.setVoiceLevel(0);
+  avatar?.setSpeaking(false);
+  return spoken;
+};
+
+const startReply = () => {
+  const turn = state.turn;
+  const language = dom.language.value as Language;
+  const audio = session?.audio;
+  if (!audio) return;
+  const isCurrent = () => reply?.turn === turn;
+  const failReply = (context: string, error: unknown) => {
+    if (!isCurrent()) return;
+    dropReply();
+    fail(context, error);
+  };
+
+  const player = createPlayer(audio, {
+    onStarted: () => {
+      avatar?.setSpeaking(true);
+      dispatch({ type: 'playbackStarted', turn });
+    },
+    onLevel: level => {
+      avatar?.setVoiceLevel(level);
+      // 매 프레임 불리므로 여기서 글자도 소리에 맞춰 드러낸다.
+      if (isCurrent()) render();
+    },
+    onEnded: () => {
+      if (!isCurrent()) return;
+      reply = null;
+      avatar?.setSpeaking(false);
+      session?.listener.sendAgentText('', true);
+      record('assistant', language, state.assistantText);
+      dispatch({ type: 'playbackEnded', turn });
+    },
+  });
+  const speaker = startSpeaking(language, {
+    onAudio: (pcm, timestamps) => {
+      if (!isCurrent() || !reply) return;
+      player.enqueue(pcm);
+      if (!timestamps) return;
+      reply = {
+        ...reply,
+        timing: {
+          characters: [...reply.timing.characters, ...timestamps.characters],
+          endTimes: [...reply.timing.endTimes, ...timestamps.endTimes],
+        },
+      };
+      session?.listener.sendAgentText(timestamps.characters.join(''), false);
+    },
+    onAudioEnd: () => player.finish(),
+    onError: message => failReply('음성 합성 실패', message),
+  });
+  reply = { turn, language, player, speaker, timing: NO_TIMING };
+  speaker.catch((error: unknown) => failReply('음성 합성 연결 실패', error));
+
+  // 답변 조각은 TTS 연결을 기다렸다가 순서대로 보낸다.
+  const toSpeaker = (send: (speaker: Speaker) => void) => {
+    speaker.then(connected => {
+      if (isCurrent()) send(connected);
+    }).catch(() => {
+      // 연결 실패는 위의 speaker.catch가 알린다.
+    });
+  };
+  chatStream(language, state.history, {
+    onDelta: text => {
+      if (!isCurrent()) return;
+      dispatch({ type: 'assistantDelta', turn, text });
+      toSpeaker(connected => connected.sendText(text));
+    },
+    onDone: () => toSpeaker(connected => connected.end()),
+    onError: message => failReply('답변 생성 실패', message),
+  }).catch((error: unknown) => failReply('답변 요청 실패', error));
+};
+
+const onPartial = (text: string) => {
+  const event: Event = { type: 'userPartial', text };
+  if (shouldInterrupt(state, event)) {
+    const language = reply?.language;
+    const spokenText = dropReply();
+    if (language) record('assistant', language, spokenText);
+    dispatch({ type: 'interrupted', spokenText });
+  }
+  dispatch(event);
+};
+
+const onTurnEnd = (text: string) => {
+  dispatch({ type: 'userTurnEnded', text });
+  if (state.phase !== 'thinking') return;
+  record('user', dom.language.value as Language, text);
+  startReply();
+};
+
+const stop = () => {
+  dropReply();
+  session?.listener.stop();
+  session?.audio.close().catch((error: unknown) => reportError('오디오 종료 실패', error));
+  session = null;
+  dispatch({ type: 'stopped' });
+};
+
+const start = async () => {
+  // 사용자 클릭 안에서 만들어야 소리가 난다.
+  const audio = new AudioContext({ sampleRate: SAMPLE_RATE });
+  try {
+    const listener = await startListening({
+      onPartial,
+      onTurnEnd,
+      onError: message => {
+        // 듣기가 끊기면 대화를 이어 갈 수 없으므로 멈추고 이유를 보여 준다.
+        stop();
+        fail('음성 인식 실패', message);
+      },
+    });
+    session = { listener, audio };
+    dispatch({ type: 'started' });
+  } catch (error) {
+    audio.close().catch(() => {
+      // 시작도 못 한 오디오라 닫기 실패는 영향이 없다.
+    });
+    fail('대화 시작 실패', error);
+  }
+};
+
+dom.toggle.addEventListener('click', () => {
+  if (session) stop();
+  else void start();
+});
+dom.close.addEventListener('click', () => {
+  getCurrentWindow().close().catch((error: unknown) => reportError('창 닫기 실패', error));
 });
 
-// 임시: 마이크 권한 확인용. Task 7에서 실제 대화 흐름으로 바꾼다.
-toggle.addEventListener('click', async () => {
-  try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    stream.getTracks().forEach(track => track.stop());
-    showStatus('마이크 사용 가능');
-  } catch (error) {
-    console.error('마이크 열기 실패:', error);
-    showStatus(`마이크를 열 수 없습니다: ${error instanceof Error ? error.name : '알 수 없는 오류'}`, true);
-  }
+loadMeshAvatar(dom.canvas, '/avatars/marin.mavatar')
+  .then(loaded => {
+    avatar = loaded;
+  })
+  .catch((error: unknown) => fail('아바타 로딩 실패', error));
+
+checkConfig().catch((error: unknown) => {
+  dom.toggle.disabled = true;
+  fail('설정 오류', error);
 });
+
+render();

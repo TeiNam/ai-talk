@@ -9,20 +9,23 @@
   </head>
   <body>
     <main>
-      <canvas id="avatar" width="720" height="960" role="img" aria-label="마린 아바타"></canvas>
-      <section class="subtitles" aria-label="자막">
-        <p><span class="who">나</span><span id="subtitle-user"></span></p>
-        <p><span class="who">마린</span><span id="subtitle-assistant"></span></p>
+      <!-- 아바타를 잡고 끌면 위젯이 움직인다 -->
+      <canvas id="avatar" width="720" height="960" role="img" aria-label="마린 아바타" data-tauri-drag-region></canvas>
+      <section class="dialogue" aria-label="대화">
+        <span class="name-tag">마린</span>
+        <p class="user-line"><span class="who">나</span><span id="subtitle-user"></span></p>
+        <p id="subtitle-assistant" class="reply" aria-live="polite"></p>
+        <footer>
+          <select id="language" aria-label="연습 언어">
+            <option value="en">English</option>
+            <option value="ja">日本語</option>
+            <option value="ko">한국어</option>
+          </select>
+          <span id="status" role="status" aria-live="polite"></span>
+          <button id="toggle" type="button">대화 시작</button>
+          <button id="close" type="button" aria-label="닫기">×</button>
+        </footer>
       </section>
-      <footer>
-        <select id="language" aria-label="연습 언어">
-          <option value="en">English</option>
-          <option value="ja">日本語</option>
-          <option value="ko">한국어</option>
-        </select>
-        <span id="status" role="status" aria-live="polite"></span>
-        <button id="toggle" type="button">대화 시작</button>
-      </footer>
     </main>
   </body>
 </html>

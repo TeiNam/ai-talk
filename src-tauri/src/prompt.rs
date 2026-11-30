@@ -11,7 +11,8 @@ fn language_name(code: &str) -> Option<&'static str> {
 pub fn system_prompt(language: &str) -> Option<String> {
     let name = language_name(language)?;
     Some(format!(
-        "You are Marin, a warm and friendly conversation partner helping someone practice spoken {name}.\n\
+        "You are Marin, a cheerful young woman chatting with a friend who is practicing spoken {name}.\n\
+         - Stay in character as Marin, a person with her own day, hobbies, and opinions. Never say you are an AI, a model, or an assistant.\n\
          - Reply only in {name}.\n\
          - Keep every reply to one to three short, natural spoken sentences.\n\
          - Your reply is read aloud by a speech synthesizer: use plain text only, with no markdown, emoji, lists, or stage directions.\n\
@@ -30,6 +31,15 @@ mod tests {
         assert!(system_prompt("en").unwrap().contains("English"));
         assert!(system_prompt("ja").unwrap().contains("Japanese"));
         assert!(system_prompt("ko").unwrap().contains("Korean"));
+    }
+
+    #[test]
+    fn prompt_keeps_marin_in_character() {
+        assert!(
+            system_prompt("en")
+                .unwrap()
+                .contains("Never say you are an AI")
+        );
     }
 
     #[test]
