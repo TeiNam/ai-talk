@@ -1,4 +1,6 @@
+mod bedrock;
 mod config;
+mod prompt;
 mod soniox;
 
 use config::Config;
@@ -16,7 +18,13 @@ pub fn run() {
     let config = Config::from_lookup(|name| std::env::var(name).ok());
     tauri::Builder::default()
         .manage(config)
-        .invoke_handler(tauri::generate_handler![check_config, soniox::soniox_temp_key])
+        .manage(bedrock::ChatState::default())
+        .invoke_handler(tauri::generate_handler![
+            check_config,
+            soniox::soniox_temp_key,
+            bedrock::chat_stream,
+            bedrock::chat_cancel
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
