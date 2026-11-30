@@ -12,9 +12,16 @@
       <!-- 아바타를 잡고 끌면 위젯이 움직인다 -->
       <canvas id="avatar" width="720" height="960" role="img" aria-label="마린 아바타" data-tauri-drag-region></canvas>
       <section class="dialogue" aria-label="대화">
-        <span class="name-tag">마린</span>
+        <span id="name-tag" class="name-tag">마린</span>
         <p class="user-line"><span class="who">나</span><span id="subtitle-user"></span></p>
         <p id="subtitle-assistant" class="reply" aria-live="polite"></p>
+        <div id="settings" class="settings" hidden>
+          <span>캐릭터</span>
+          <span id="character-name" class="character-name">마린</span>
+          <input id="character-file" type="file" accept=".mavatar" hidden />
+          <button id="character-pick" type="button">파일에서 바꾸기</button>
+          <button id="character-reset" type="button">기본 캐릭터</button>
+        </div>
         <footer>
           <select id="language" aria-label="연습 언어">
             <option value="en">English</option>
@@ -23,6 +30,7 @@
           </select>
           <span id="status" role="status" aria-live="polite"></span>
           <button id="toggle" type="button">대화 시작</button>
+          <button id="settings-toggle" type="button" aria-label="설정" aria-expanded="false" aria-controls="settings">⚙</button>
           <button id="close" type="button" aria-label="닫기">×</button>
         </footer>
       </section>

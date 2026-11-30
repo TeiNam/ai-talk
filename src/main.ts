@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { loadMeshAvatar } from 'mesh-avatar';
+import { loadMeshAvatar, openAvatar } from 'mesh-avatar';
+import { avatarFileProblem, clearSavedAvatar, loadSavedAvatar, saveAvatar } from './avatar-store';
 import { appendTranscript, chatCancel, chatStream, checkConfig, errorMessage, reportError } from './backend';
 import { initialState, reduce, shouldInterrupt, type Event, type Language, type Message, type State } from './conversation';
 import { clockTime, sessionName, spokenReply, visibleReply } from './format';
@@ -20,6 +21,13 @@ const dom = {
   status: element<HTMLSpanElement>('status'),
   toggle: element<HTMLButtonElement>('toggle'),
   close: element<HTMLButtonElement>('close'),
+  nameTag: element<HTMLSpanElement>('name-tag'),
+  settings: element<HTMLDivElement>('settings'),
+  settingsToggle: element<HTMLButtonElement>('settings-toggle'),
+  characterName: element<HTMLSpanElement>('character-name'),
+  characterFile: element<HTMLInputElement>('character-file'),
+  characterPick: element<HTMLButtonElement>('character-pick'),
+  characterReset: element<HTMLButtonElement>('character-reset'),
 };
 
 const STATUS_TEXT: Record<State['phase'], string> = {
@@ -30,6 +38,8 @@ const STATUS_TEXT: Record<State['phase'], string> = {
 };
 const NO_TIMING: Timestamps = { characters: [], endTimes: [] };
 const SESSION = sessionName(new Date());
+const DEFAULT_AVATAR_URL = '/avatars/marin.mavatar';
+const DEFAULT_CHARACTER_NAME = '마린';
 
 /** 마린이 답하는 한 턴 동안 살아 있는 것들. */
 type Reply = {
@@ -74,14 +84,16 @@ const fail = (context: string, error: unknown) => {
   dispatch({ type: 'failed', message: errorMessage(error) });
 };
 
+/** 대화 흐름과 무관한 문제를 알린다. 진행 중인 턴은 건드리지 않는다. */
+const notify = (context: string, error: unknown) => {
+  reportError(context, error);
+  dispatch({ type: 'notice', message: errorMessage(error) });
+};
+
 const record = (role: Message['role'], language: Language, text: string) => {
   if (!text.trim()) return;
   appendTranscript({ session: SESSION, time: clockTime(new Date()), language, role, text })
-    .catch((error: unknown) => {
-      // 기록이 안 돼도 대화는 계속한다. 턴을 건드리지 않고 알리기만 한다.
-      reportError('대화 기록 실패', error);
-      dispatch({ type: 'notice', message: errorMessage(error) });
-    });
+    .catch((error: unknown) => notify('대화 기록 실패', error));
 };
 
 /** 진행 중인 답변을 멈추고 치운다. 소리로 나간 부분을 기록하고 돌려준다. */
@@ -230,11 +242,73 @@ dom.close.addEventListener('click', () => {
   getCurrentWindow().close().catch((error: unknown) => reportError('창 닫기 실패', error));
 });
 
-loadMeshAvatar(dom.canvas, '/avatars/marin.mavatar')
-  .then(loaded => {
-    avatar = loaded;
+/** 캐릭터를 바꾼다(null이면 기본 캐릭터). 쓸 수 없는 파일이면 지금 캐릭터를 둔 채로 던진다. */
+const showCharacter = async (file: Blob | null) => {
+  const source = file ?? DEFAULT_AVATAR_URL;
+  // 지금 캐릭터를 지우기 전에 파일이 올바른지 먼저 열어 본다.
+  (await openAvatar(source)).release();
+  avatar?.destroy();
+  avatar = null;
+  const loaded = await loadMeshAvatar(dom.canvas, source);
+  loaded.setSpeaking(state.phase === 'speaking');
+  avatar = loaded;
+  const name = file ? loaded.package.manifest.name : DEFAULT_CHARACTER_NAME;
+  dom.nameTag.textContent = name;
+  dom.characterName.textContent = name;
+};
+
+/** 바꾸는 데 성공하면 true. 실패하면 알리고, 화면이 비지 않게 기본 캐릭터를 띄운다. */
+const changeCharacter = async (file: Blob | null): Promise<boolean> => {
+  dom.characterPick.disabled = true;
+  dom.characterReset.disabled = true;
+  try {
+    await showCharacter(file);
+    return true;
+  } catch (error) {
+    notify('캐릭터 변경 실패', error);
+    if (!avatar && file) await showCharacter(null).catch((fallback: unknown) => notify('기본 캐릭터 로딩 실패', fallback));
+    return false;
+  } finally {
+    dom.characterPick.disabled = false;
+    dom.characterReset.disabled = false;
+  }
+};
+
+dom.settingsToggle.addEventListener('click', () => {
+  dom.settings.hidden = !dom.settings.hidden;
+  dom.settingsToggle.setAttribute('aria-expanded', String(!dom.settings.hidden));
+});
+dom.characterPick.addEventListener('click', () => dom.characterFile.click());
+dom.characterFile.addEventListener('change', async () => {
+  const file = dom.characterFile.files?.[0];
+  dom.characterFile.value = ''; // 같은 파일을 다시 골라도 change가 오게 한다.
+  if (!file) return;
+  const problem = avatarFileProblem(file);
+  if (problem) {
+    dispatch({ type: 'notice', message: problem });
+    return;
+  }
+  if (await changeCharacter(file)) {
+    await saveAvatar(file).catch((error: unknown) => notify('캐릭터 저장 실패', error));
+  }
+});
+dom.characterReset.addEventListener('click', async () => {
+  if (await changeCharacter(null)) {
+    await clearSavedAvatar().catch((error: unknown) => notify('캐릭터 설정 초기화 실패', error));
+  }
+});
+
+loadSavedAvatar()
+  .catch((error: unknown) => {
+    notify('저장된 캐릭터 읽기 실패', error);
+    return null;
   })
-  .catch((error: unknown) => fail('아바타 로딩 실패', error));
+  .then(async saved => {
+    const isShown = await changeCharacter(saved);
+    // 저장된 파일을 못 쓰게 됐으면 다음 실행에서 또 실패하지 않게 지운다.
+    if (saved && !isShown) await clearSavedAvatar();
+  })
+  .catch((error: unknown) => notify('아바타 로딩 실패', error));
 
 checkConfig().catch((error: unknown) => {
   dom.toggle.disabled = true;
