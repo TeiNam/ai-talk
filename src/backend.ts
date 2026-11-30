@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Language, Message } from './conversation';
+import type { Settings, SettingsView } from './providers';
 
 export type KeyUsage = 'transcribe_websocket' | 'tts_rt';
 
@@ -65,4 +66,17 @@ export function reportError(context: string, error: unknown): void {
   invoke('report_error', { message: `${context}: ${errorMessage(error)}` }).catch(() => {
     // 로그 전송 실패까지 알릴 곳은 없다. 화면 오류 표시는 호출한 쪽이 한다.
   });
+}
+
+export function getSettings(): Promise<SettingsView> {
+  return invoke('get_settings');
+}
+
+export function saveSettings(settings: Settings): Promise<void> {
+  return invoke('save_settings', { settings });
+}
+
+/** 키를 키체인에 저장한다. 빈 값이면 지운다. */
+export function setSecret(name: string, value: string): Promise<void> {
+  return invoke('set_secret', { name, value });
 }

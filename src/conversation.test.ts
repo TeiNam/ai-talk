@@ -66,3 +66,8 @@ test('알림은 오류 문구만 바꾸고 진행 중인 턴을 건드리지 않
   const after = reduce(before, { type: 'notice', message: '기록 실패' });
   expect(after).toEqual({ ...before, error: '기록 실패' });
 });
+
+test('알림을 null로 보내면 오류 문구가 지워진다', () => {
+  const withError = reduce(initialState, { type: 'notice', message: '설정 오류' });
+  expect(reduce(withError, { type: 'notice', message: null }).error).toBeNull();
+});

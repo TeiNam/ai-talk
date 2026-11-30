@@ -1,5 +1,3 @@
-use std::sync::Mutex;
-
 use aws_config::{BehaviorVersion, Region};
 use aws_sdk_bedrockruntime::Client;
 use aws_sdk_bedrockruntime::error::DisplayErrorContext;
@@ -7,52 +5,24 @@ use aws_sdk_bedrockruntime::types::{
     ContentBlock, ContentBlockDelta, ConversationRole, ConverseStreamOutput,
     InferenceConfiguration, Message, SystemContentBlock,
 };
-use serde::{Deserialize, Serialize};
-use tauri::State;
-use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
-use tokio::sync::OnceCell;
 
-use crate::config::Config;
-use crate::prompt::{system_prompt, validate_name};
+use crate::chat::{ChatEvent, ChatMessage};
 
 /// 회화 답변은 1~3문장이므로 이 정도면 충분하다.
 const MAX_TOKENS: i32 = 300;
 
-#[derive(Deserialize)]
-pub struct ChatMessage {
-    pub role: String,
-    pub text: String,
+/// 프로필의 credential_process(Roles Anywhere 등)는 AWS SDK가 실행한다.
+pub async fn client(profile: &str, region: &str) -> Client {
+    let sdk_config = aws_config::defaults(BehaviorVersion::latest())
+        .profile_name(profile)
+        .region(Region::new(region.to_string()))
+        .load()
+        .await;
+    Client::new(&sdk_config)
 }
 
-#[derive(Clone, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
-pub enum ChatEvent {
-    Delta { text: String },
-    Done,
-    Error { message: String },
-}
-
-#[derive(Default)]
-pub struct ChatState {
-    client: OnceCell<Client>,
-    task: Mutex<Option<JoinHandle<()>>>,
-}
-
-impl ChatState {
-    /// 이전 스트림을 중단하고 새 태스크(없으면 None)로 바꾼다.
-    fn replace_task(&self, next: Option<JoinHandle<()>>) {
-        let mut slot = self
-            .task
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
-        if let Some(previous) = std::mem::replace(&mut *slot, next) {
-            previous.abort();
-        }
-    }
-}
-
-fn to_bedrock_messages(messages: &[ChatMessage]) -> Result<Vec<Message>, String> {
+pub fn to_bedrock_messages(messages: &[ChatMessage]) -> Result<Vec<Message>, String> {
     if messages.is_empty() {
         return Err("대화 기록이 비어 있습니다".to_string());
     }
@@ -73,7 +43,7 @@ fn to_bedrock_messages(messages: &[ChatMessage]) -> Result<Vec<Message>, String>
         .collect()
 }
 
-async fn stream_reply(
+pub async fn stream_reply(
     client: Client,
     model_id: String,
     system: String,
@@ -106,53 +76,6 @@ async fn stream_reply(
         }
     }
     Ok(())
-}
-
-#[tauri::command]
-pub async fn chat_stream(
-    language: String,
-    name: String,
-    messages: Vec<ChatMessage>,
-    on_event: Channel<ChatEvent>,
-    config: State<'_, Result<Config, String>>,
-    chat: State<'_, ChatState>,
-) -> Result<(), String> {
-    let config = config.inner().as_ref().map_err(Clone::clone)?.clone();
-    let system = system_prompt(&language, validate_name(&name)?)
-        .ok_or_else(|| format!("지원하지 않는 언어: {language}"))?;
-    let messages = to_bedrock_messages(&messages)?;
-    let client = chat
-        .client
-        .get_or_init(|| async {
-            let sdk_config = aws_config::defaults(BehaviorVersion::latest())
-                .profile_name(&config.aws_profile)
-                .region(Region::new(config.aws_region.clone()))
-                .load()
-                .await;
-            Client::new(&sdk_config)
-        })
-        .await
-        .clone();
-    let task = tauri::async_runtime::spawn(async move {
-        let last = match stream_reply(client, config.bedrock_model_id, system, messages, &on_event)
-            .await
-        {
-            Ok(()) => ChatEvent::Done,
-            Err(message) => {
-                eprintln!("{message}");
-                ChatEvent::Error { message }
-            }
-        };
-        // 웹뷰가 이미 닫혔으면 보낼 곳이 없다. 할 수 있는 일이 없으므로 무시한다.
-        let _ = on_event.send(last);
-    });
-    chat.replace_task(Some(task));
-    Ok(())
-}
-
-#[tauri::command]
-pub fn chat_cancel(chat: State<'_, ChatState>) {
-    chat.replace_task(None);
 }
 
 #[cfg(test)]

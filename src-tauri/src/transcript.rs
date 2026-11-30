@@ -3,8 +3,8 @@ use std::io::Write;
 
 use tauri::State;
 
-use crate::config::Config;
 use crate::prompt::validate_name;
+use crate::state::AppState;
 
 const LANGUAGES: [&str; 3] = ["en", "ja", "ko"];
 
@@ -60,17 +60,16 @@ pub fn append_transcript(
     role: String,
     name: String,
     text: String,
-    config: State<'_, Result<Config, String>>,
+    state: State<'_, AppState>,
 ) -> Result<(), String> {
-    let config = config.inner().as_ref().map_err(Clone::clone)?;
     let file_name = session_file_name(&session)?;
     let line = format_line(&time, &language, &role, &name, &text)?;
     let failed = |e: std::io::Error| format!("대화 기록을 저장하지 못했습니다: {e}");
-    create_dir_all(&config.transcript_dir).map_err(failed)?;
+    create_dir_all(&state.transcript_dir).map_err(failed)?;
     let mut file = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(config.transcript_dir.join(file_name))
+        .open(state.transcript_dir.join(file_name))
         .map_err(failed)?;
     file.write_all(line.as_bytes()).map_err(failed)
 }

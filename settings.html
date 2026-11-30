@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>설정</title>
+    <link rel="stylesheet" href="/src/settings.css" />
+    <script type="module" src="/src/settings.ts" defer></script>
+  </head>
+  <body>
+    <div class="tabs" role="tablist" aria-label="설정 항목">
+      <button id="tab-character" role="tab" aria-controls="panel-character" aria-selected="true" type="button">캐릭터</button>
+      <button id="tab-voice" role="tab" aria-controls="panel-voice" aria-selected="false" type="button">음성</button>
+      <button id="tab-model" role="tab" aria-controls="panel-model" aria-selected="false" type="button">AI 모델</button>
+    </div>
+
+    <section id="panel-character" role="tabpanel" aria-labelledby="tab-character">
+      <label for="character-name">이름</label>
+      <input id="character-name" type="text" maxlength="30" />
+      <p class="hint">이름표, AI가 자기를 부르는 이름, 대화 기록에 쓰입니다. 비우면 캐릭터의 원래 이름으로 돌아갑니다.</p>
+
+      <span class="label">캐릭터 파일</span>
+      <div class="row">
+        <input id="character-file" type="file" accept=".mavatar" hidden />
+        <button id="character-pick" type="button">.mavatar 파일 고르기</button>
+        <button id="character-reset" type="button">기본 캐릭터로</button>
+      </div>
+      <p class="hint">Mesh Avatar Studio에서 내보낸 <code>.mavatar</code> 파일을 쓸 수 있습니다.</p>
+    </section>
+
+    <section id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+      <label for="soniox-key">Soniox API 키</label>
+      <div class="row">
+        <input id="soniox-key" type="password" autocomplete="off" spellcheck="false" />
+        <button id="soniox-save" type="button">저장</button>
+        <button id="soniox-delete" type="button">삭제</button>
+      </div>
+      <p id="soniox-state" class="hint"></p>
+      <p class="hint">음성 인식과 음성 합성에 씁니다. 키는 macOS 키체인에 저장되고 화면에 다시 표시되지 않습니다.</p>
+    </section>
+
+    <section id="panel-model" role="tabpanel" aria-labelledby="tab-model" hidden>
+      <label for="provider">프로바이더</label>
+      <select id="provider"></select>
+
+      <div id="bedrock-fields">
+        <label for="aws-profile">AWS 프로필</label>
+        <input id="aws-profile" type="text" spellcheck="false" />
+        <p class="hint"><code>~/.aws/config</code>의 프로필 이름입니다. Roles Anywhere 프로필도 됩니다.</p>
+        <label for="aws-region">AWS 리전</label>
+        <input id="aws-region" type="text" spellcheck="false" />
+      </div>
+
+      <div id="key-fields">
+        <label for="provider-key">API 키</label>
+        <div class="row">
+          <input id="provider-key" type="password" autocomplete="off" spellcheck="false" />
+          <button id="provider-key-save" type="button">저장</button>
+          <button id="provider-key-delete" type="button">삭제</button>
+        </div>
+        <p id="provider-key-state" class="hint"></p>
+      </div>
+
+      <div id="local-fields">
+        <label for="local-url">서버 주소</label>
+        <input id="local-url" type="text" spellcheck="false" />
+      </div>
+
+      <label for="model">모델 ID</label>
+      <input id="model" type="text" spellcheck="false" />
+
+      <div class="row end">
+        <button id="model-save" type="button" class="primary">이 프로바이더로 저장</button>
+      </div>
+    </section>
+
+    <p id="message" role="status" aria-live="polite"></p>
+  </body>
+</html>

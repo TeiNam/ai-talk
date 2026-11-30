@@ -1,0 +1,44 @@
+:root {
+  color-scheme: light dark;
+  font-family: -apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', sans-serif;
+  font-size: 13px;
+}
+
+* { box-sizing: border-box; }
+
+body { margin: 0; padding: 16px 20px; }
+
+.tabs { display: flex; gap: 4px; margin-bottom: 16px; border-bottom: 1px solid color-mix(in srgb, currentColor 20%, transparent); }
+.tabs button {
+  padding: 8px 14px; border: none; border-bottom: 2px solid transparent; border-radius: 0;
+  background: none; font: inherit; color: inherit; cursor: pointer; opacity: 0.7;
+}
+.tabs button[aria-selected='true'] { border-bottom-color: #d9538f; font-weight: 700; opacity: 1; }
+
+label, .label { display: block; margin: 14px 0 4px; font-weight: 600; }
+section > label:first-child { margin-top: 0; }
+
+input[type='text'], input[type='password'], select {
+  width: 100%; padding: 6px 8px; font: inherit;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, currentColor 5%, transparent); color: inherit;
+}
+
+.row { display: flex; gap: 8px; align-items: center; }
+.row input { flex: 1; min-width: 0; }
+.row.end { justify-content: flex-end; margin-top: 18px; }
+
+button {
+  padding: 6px 12px; font: inherit; color: inherit; white-space: nowrap; cursor: pointer;
+  border: 1px solid color-mix(in srgb, currentColor 30%, transparent); border-radius: 6px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+}
+button.primary { background: #d9538f; border-color: #d9538f; color: #fff; }
+button:disabled { opacity: 0.5; cursor: default; }
+button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #d9538f; outline-offset: 1px; }
+
+.hint { margin: 4px 0 0; font-size: 12px; opacity: 0.7; line-height: 1.4; }
+code { font-family: ui-monospace, Menlo, monospace; }
+
+#message { min-height: 1.4em; margin: 16px 0 0; }
+#message.error { color: #d43d3d; }

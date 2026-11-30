@@ -1,7 +1,8 @@
 use serde::Deserialize;
 use tauri::State;
 
-use crate::config::Config;
+use crate::settings::SONIOX_SECRET;
+use crate::state::AppState;
 
 const TEMP_KEY_URL: &str = "https://api.soniox.com/v1/auth/temporary-api-key";
 const TEMP_KEY_TTL_SECONDS: u32 = 300;
@@ -22,15 +23,14 @@ fn validate_usage(usage: &str) -> Result<(), String> {
 
 /// 웹뷰에는 이 임시 키만 넘긴다. 오류에는 상태 코드만 담는다(응답 본문·키 제외).
 #[tauri::command]
-pub async fn soniox_temp_key(
-    usage: String,
-    config: State<'_, Result<Config, String>>,
-) -> Result<String, String> {
+pub async fn soniox_temp_key(usage: String, state: State<'_, AppState>) -> Result<String, String> {
     validate_usage(&usage)?;
-    let config = config.inner().as_ref().map_err(Clone::clone)?;
+    let api_key = state
+        .secret(SONIOX_SECRET)
+        .ok_or_else(|| "상단 메뉴의 설정에서 Soniox API 키를 입력하세요".to_string())?;
     let response = reqwest::Client::new()
         .post(TEMP_KEY_URL)
-        .bearer_auth(&config.soniox_api_key)
+        .bearer_auth(&api_key)
         .json(
             &serde_json::json!({ "usage_type": usage, "expires_in_seconds": TEMP_KEY_TTL_SECONDS }),
         )
