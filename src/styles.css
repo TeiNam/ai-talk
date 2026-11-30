@@ -1,0 +1,31 @@
+:root {
+  color-scheme: dark;
+  font-family: -apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', sans-serif;
+  font-size: 15px;
+  background: #1c1b22;
+  color: #f2f0f5;
+}
+
+* { box-sizing: border-box; }
+
+html, body { height: 100%; margin: 0; }
+
+main { height: 100%; display: flex; flex-direction: column; }
+
+#avatar { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+
+.subtitles { padding: 8px 16px; min-height: 5.5em; background: #26242e; }
+.subtitles p { margin: 4px 0; line-height: 1.4; }
+.who { display: inline-block; min-width: 3em; color: #a99fc0; }
+
+footer { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: #15141a; }
+#status { flex: 1; color: #c9c3d6; }
+#status.error { color: #ff9c9c; }
+
+select, button {
+  font: inherit; color: inherit; background: #34313f;
+  border: 1px solid #4a4658; border-radius: 8px; padding: 6px 12px;
+}
+button { cursor: pointer; }
+button:disabled { opacity: 0.5; cursor: default; }
+select:focus-visible, button:focus-visible { outline: 2px solid #b79cff; outline-offset: 2px; }

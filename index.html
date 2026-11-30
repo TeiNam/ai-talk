@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Talk with Marin</title>
+    <link rel="stylesheet" href="/src/styles.css" />
+    <script type="module" src="/src/main.ts" defer></script>
+  </head>
+  <body>
+    <main>
+      <canvas id="avatar" width="720" height="960" role="img" aria-label="마린 아바타"></canvas>
+      <section class="subtitles" aria-label="자막">
+        <p><span class="who">나</span><span id="subtitle-user"></span></p>
+        <p><span class="who">마린</span><span id="subtitle-assistant"></span></p>
+      </section>
+      <footer>
+        <select id="language" aria-label="연습 언어">
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+          <option value="ko">한국어</option>
+        </select>
+        <span id="status" role="status" aria-live="polite"></span>
+        <button id="toggle" type="button">대화 시작</button>
+      </footer>
+    </main>
+  </body>
+</html>
