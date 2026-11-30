@@ -97,12 +97,12 @@ async fn stream_reply(
         .map_err(|e| failed(&e))?;
     let mut stream = response.stream;
     while let Some(event) = stream.recv().await.map_err(|e| failed(&e))? {
-        if let ConverseStreamOutput::ContentBlockDelta(block) = event {
-            if let Some(ContentBlockDelta::Text(text)) = block.delta() {
-                on_event
-                    .send(ChatEvent::Delta { text: text.clone() })
-                    .map_err(|e| e.to_string())?;
-            }
+        if let ConverseStreamOutput::ContentBlockDelta(block) = event
+            && let Some(ContentBlockDelta::Text(text)) = block.delta()
+        {
+            on_event
+                .send(ChatEvent::Delta { text: text.clone() })
+                .map_err(|e| e.to_string())?;
         }
     }
     Ok(())

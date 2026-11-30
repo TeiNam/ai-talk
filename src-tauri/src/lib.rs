@@ -2,6 +2,7 @@ mod bedrock;
 mod config;
 mod prompt;
 mod soniox;
+mod transcript;
 
 use config::Config;
 use tauri::State;
@@ -23,7 +24,8 @@ pub fn run() {
             check_config,
             soniox::soniox_temp_key,
             bedrock::chat_stream,
-            bedrock::chat_cancel
+            bedrock::chat_cancel,
+            transcript::append_transcript
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

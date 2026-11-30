@@ -42,3 +42,17 @@ export function chatStream(language: Language, messages: Message[], handlers: Ch
 export function chatCancel(): Promise<void> {
   return invoke('chat_cancel');
 }
+
+export type TranscriptEntry = {
+  /** `YYYY-MM-DD-HHMMSS`. 앱을 켠 시각이며 파일 이름이 된다. */
+  session: string;
+  /** `HH:MM:SS` */
+  time: string;
+  language: Language;
+  role: Message['role'];
+  text: string;
+};
+
+export function appendTranscript(entry: TranscriptEntry): Promise<void> {
+  return invoke('append_transcript', entry);
+}
