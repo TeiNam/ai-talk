@@ -412,7 +412,50 @@ test('<end> 토큰은 턴 종료이고 텍스트에 들어가지 않는다', () 
 - [ ] **Step 6:** `npm test` → PASS.
 - [ ] **Step 7:** 커밋 `feat: Soniox 듣기·말하기 래퍼`
 
+### Task 6b: 대화 기록 (추가 요구 3)
+
+**Files:**
+- Create: `src-tauri/src/transcript.rs`
+- Modify: `src-tauri/src/lib.rs`, `src-tauri/src/config.rs`, `src/backend.ts`, `.env.example`
+
+**Interfaces:**
+- Produces (Rust): `pub fn format_line(time: &str, language: &str, role: &str, text: &str) -> Result<String, String>` — `role`은 `user`/`assistant`, `language`는 `en`/`ja`/`ko`만. 텍스트의 줄바꿈은 공백으로 바꾼다. 공백뿐인 텍스트는 오류.
+- Produces (Rust): `Config.transcript_dir: PathBuf` — `TRANSCRIPT_DIR`가 없으면 `~/Documents/TalkWithMarin`.
+- Produces (Tauri 명령): `append_transcript(language: String, role: String, text: String) -> Result<(), String>` — 세션 파일(앱 시작 시각 `YYYY-MM-DD-HHMMSS.md`)에 한 줄을 덧붙인다. 폴더가 없으면 만든다.
+- Produces (`src/backend.ts`): `appendTranscript(language: Language, role: Message['role'], text: string): Promise<void>`
+
+- [ ] **Step 1: 실패하는 테스트**
+
+```rust
+#[test]
+fn line_has_time_language_speaker_and_text() {
+    assert_eq!(format_line("23:41:05", "en", "user", "I goed there.").unwrap(), "- 23:41:05 [en] **나**: I goed there.\n");
+    assert_eq!(format_line("23:41:09", "ja", "assistant", "そうですか。").unwrap(), "- 23:41:09 [ja] **마린**: そうですか。\n");
+}
+
+#[test]
+fn newlines_cannot_break_the_list() {
+    assert_eq!(format_line("00:00:00", "ko", "user", "a\nb").unwrap(), "- 00:00:00 [ko] **나**: a b\n");
+}
+
+#[test]
+fn bad_input_is_rejected() {
+    assert!(format_line("00:00:00", "en", "system", "x").is_err());
+    assert!(format_line("00:00:00", "fr", "user", "x").is_err());
+    assert!(format_line("00:00:00", "en", "user", "  ").is_err());
+}
+```
+
+- [ ] **Step 2:** `cargo test …` → 실패 확인. **Step 3:** 구현. **Step 4:** PASS. **Step 5:** 커밋 `feat: 대화 기록 저장`
+
 ### Task 7: 연결과 화면
+
+**추가 요구 1·2·3 반영(설계 문서의 "추가 요구" 절):**
+- 창: `decorations: false`, `transparent: true`, `alwaysOnTop: true`, `resizable: false`, `shadow: false`, 420×640, `app.macOSPrivateApi: true`(+ `tauri`의 `macos-private-api` 기능). 페이지 배경은 투명. 아바타에 `data-tauri-drag-region`.
+- 화면: Task 1의 요소 id는 유지하되 배치를 미연시식 대화 상자로 바꾼다. 닫기 버튼 id `close`를 추가한다.
+- `subtitle-assistant`는 재생 위치까지의 글자만 보인다(`spokenPrefix`를 매 프레임 적용). 타임스탬프가 없으면 전체 텍스트를 보인다.
+- 사용자 턴이 확정될 때와 마린의 턴이 끝나거나 끊길 때 `appendTranscript`를 부른다. 실패는 `failed` 이벤트로 알리고 대화는 계속한다.
+
 
 **Files:**
 - Modify: `src/main.ts`, `src/styles.css`, `index.html`, `src-tauri/tauri.conf.json`
