@@ -17,7 +17,7 @@ import {
   applyLayout, applyTheme, DIALOGUE_LAYOUT_CHANGED, DIALOGUE_THEME_CHANGED, draggedLayout, storedLayout, storedTheme,
   storeLayout, windowWidthFor, type DialogueLayout,
 } from './appearance';
-import { DEVICES_CHANGED, routeOutput } from './devices';
+import { DEVICES_CHANGED, micConstraints, routeOutput, storedInputId } from './devices';
 import {
   ASSIST_CHANGED, collectAssist, isHintsOn, isQuestion, isTranslateOn, parseHints, storeTranslate, translateTarget,
   type Hint,
@@ -28,7 +28,7 @@ import { clockTime, displayName, sessionName, spokenReply, visibleReply } from '
 import { isNudgeDue, NUDGE_CHANGED, nudgeMessages, storedNudgeMinutes } from './nudge';
 import { createPlayer, SAMPLE_RATE, type Player, type PlayerHandlers } from './player';
 import type { Listener, Speaker, SpeakHandlers, Timestamps } from './soniox';
-import { startListening, startSpeaking } from './voice';
+import { startListening, startSpeaking, warmVoice } from './voice';
 
 const element = <T extends HTMLElement>(id: string): T => {
   const found = document.getElementById(id);
@@ -650,7 +650,33 @@ const refreshConfig = async () => {
   const isShowingConfigProblem = previous !== null && state.error === previous;
   if (configProblem !== null || isShowingConfigProblem) dispatch({ type: 'notice', message: configProblem });
   else render();
+  if (configProblem !== null) return;
+  // 대화를 빨리 시작할 수 있게 미리 준비한다. 설정이 바뀌었을 수 있으니 받아 둔 키는 새로 받는다.
+  warmVoice(true).catch((error: unknown) => reportError('음성 준비 실패', error));
+  primeMicrophone();
 };
+
+/**
+ * 마이크를 한 번 열었다 닫는다. 권한을 아직 묻지 않았으면 여기서 허용 창이 뜬다.
+ * 켜 둔 채로 두지는 않는다(메뉴 막대의 마이크 표시가 계속 켜져 있으면 안 된다). 앱을 켠 뒤 한 번만 한다.
+ */
+let hasPrimedMicrophone = false;
+const primeMicrophone = () => {
+  if (hasPrimedMicrophone) return;
+  hasPrimedMicrophone = true;
+  navigator.mediaDevices.getUserMedia({ audio: micConstraints(storedInputId()) }).then(
+    stream => stream.getTracks().forEach(track => track.stop()),
+    (error: unknown) => {
+      reportError('마이크 권한 확인 실패', error);
+      dispatch({ type: 'notice', message: '마이크를 쓸 수 없습니다. 설정 › 음성의 "마이크 권한 설정 열기"에서 이 앱을 허용하세요.' });
+    },
+  );
+};
+
+// 위젯에 마우스를 올리면 곧 누를 수 있으니, 받아 둔 키가 오래됐으면 새로 받아 둔다.
+document.documentElement.addEventListener('pointerenter', () => {
+  if (configProblem === null) warmVoice().catch((error: unknown) => reportError('음성 준비 실패', error));
+});
 
 // 설정 창에서 바꾼 내용을 바로 반영한다.
 const subscribe = (event: string, handler: () => void) => {

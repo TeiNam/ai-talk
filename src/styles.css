@@ -135,7 +135,8 @@ button.glyph.mic:disabled { opacity: 0.35; }
 
 /* ── 뜻 번역 ── 대사 아래 작은 글씨. 켜면 두 줄 높이를 잡고 넘치면 스크롤한다. */
 .translation {
-  margin: 4px 15% 0 0; height: calc(1.45em * 2); overflow-y: auto;
+  /* 두 줄이 스크롤 없이 들어가게 위쪽 여백(3px)과 구분선(1px)만큼, 그리고 글자 아래 삐침 여유를 더한다. */
+  margin: 4px 15% 0 0; height: calc(1.45em * 2 + 8px); overflow-y: auto;
   font-size: calc(var(--chat-font, 16px) * 0.78); line-height: 1.45; color: var(--dlg-muted, #c9b8d6);
   border-top: 1px dashed color-mix(in srgb, var(--dlg-muted, #c9b8d6) 45%, transparent); padding-top: 3px;
   user-select: text;
