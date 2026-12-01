@@ -6,7 +6,7 @@ use tauri::State;
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
-use crate::prompt::{system_prompt, validate_name};
+use crate::prompt::{Clock, system_prompt, validate_name};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::{bedrock, llm};
@@ -30,15 +30,20 @@ pub struct ChatState {
     /// 만들 때 쓴 (프로필, 리전)과 함께 둔다. 설정이 바뀌면 다시 만든다.
     bedrock: tokio::sync::Mutex<Option<((String, String), Client)>>,
     task: Mutex<Option<JoinHandle<()>>>,
+    /// 번역과 힌트는 대화 스트림과 따로 돈다. 종류마다 하나만 두고 새 요청이 오면 앞의 것을 끊는다.
+    translate_task: Mutex<Option<JoinHandle<()>>>,
+    hints_task: Mutex<Option<JoinHandle<()>>>,
+    review_task: Mutex<Option<JoinHandle<()>>>,
 }
 
 impl ChatState {
     /// 이전 스트림을 중단하고 새 태스크(없으면 None)로 바꾼다.
     fn replace_task(&self, next: Option<JoinHandle<()>>) {
-        let mut slot = self
-            .task
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        Self::replace_in(&self.task, next);
+    }
+
+    fn replace_in(slot: &Mutex<Option<JoinHandle<()>>>, next: Option<JoinHandle<()>>) {
+        let mut slot = slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
         if let Some(previous) = std::mem::replace(&mut *slot, next) {
             previous.abort();
         }
@@ -60,9 +65,13 @@ impl ChatState {
 
 /// 고른 프로바이더로 답변을 스트리밍한다. 호출은 바로 돌아오고 조각은 채널로 간다.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)] // Tauri 명령 인자는 웹뷰가 이름으로 넘긴다.
 pub async fn chat_stream(
     language: String,
     name: String,
+    hour: u8,
+    minute: u8,
+    weekday: u8,
     messages: Vec<ChatMessage>,
     on_event: Channel<ChatEvent>,
     state: State<'_, AppState>,
@@ -72,15 +81,57 @@ pub async fn chat_stream(
         return Err(problem);
     }
     let settings = state.settings();
-    let system = system_prompt(&language, validate_name(&name)?)
-        .ok_or_else(|| format!("지원하지 않는 언어: {language}"))?;
+    let clock = Clock::new(hour, minute, weekday)?;
+    let system = system_prompt(
+        &language,
+        validate_name(&name)?,
+        settings.speech_style,
+        settings.speaker_gender,
+        clock,
+    )
+    .ok_or_else(|| format!("지원하지 않는 언어: {language}"))?;
+    // 설정에서 켰으면 위치의 날씨를 한 줄 덧붙인다. 못 받으면 날씨 없이 답한다.
+    let weather = match (&settings.place, settings.weather_enabled) {
+        (Some(place), true) => crate::weather::current_weather(place).await,
+        _ => None,
+    };
+    let system = match weather {
+        Some(line) => format!("{system}\n- {line}"),
+        None => system,
+    };
+    let task = spawn_reply(
+        &settings,
+        &state,
+        &chat,
+        system,
+        messages,
+        bedrock::CHAT_MAX_TOKENS,
+        on_event,
+    )
+    .await?;
+    chat.replace_task(Some(task));
+    Ok(())
+}
+
+/// 고른 프로바이더로 답변 스트림을 연다. 조각은 on_event로 가고, 끝나면 Done이나 Error가 온다.
+async fn spawn_reply(
+    settings: &Settings,
+    state: &AppState,
+    chat: &ChatState,
+    system: String,
+    messages: Vec<ChatMessage>,
+    max_tokens: i32,
+    on_event: Channel<ChatEvent>,
+) -> Result<JoinHandle<()>, String> {
     let model = settings.model().to_string();
     let task = match settings.base_url() {
         None => {
             let history = bedrock::to_bedrock_messages(&messages)?;
-            let client = chat.bedrock_client(&settings).await;
+            let client = chat.bedrock_client(settings).await;
             tauri::async_runtime::spawn(async move {
-                let result = bedrock::stream_reply(client, model, system, history, &on_event).await;
+                let result =
+                    bedrock::stream_reply(client, model, system, history, max_tokens, &on_event)
+                        .await;
                 finish(result, &on_event);
             })
         }
@@ -106,8 +157,7 @@ pub async fn chat_stream(
             })
         }
     };
-    chat.replace_task(Some(task));
-    Ok(())
+    Ok(task)
 }
 
 fn finish(result: Result<(), String>, on_event: &Channel<ChatEvent>) {
@@ -125,4 +175,77 @@ fn finish(result: Result<(), String>, on_event: &Channel<ChatEvent>) {
 #[tauri::command]
 pub fn chat_cancel(chat: State<'_, ChatState>) {
     chat.replace_task(None);
+}
+
+/// 대화와 따로 부르는 보조 작업.
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq)]
+#[serde(rename_all = "lowercase")]
+pub enum AssistKind {
+    /// 캐릭터 대사를 번역 언어로 옮긴다.
+    Translate,
+    /// 캐릭터의 질문에 사용자가 할 만한 대답(긍정·부정·중립)을 고른다.
+    Hints,
+    /// 지난 대화에서 사용자가 쓴 문법·단어를 짚고 고칠 점을 정리한다.
+    Review,
+}
+
+impl AssistKind {
+    /// 받을 글의 최대 길이. 평가는 대화 전체를 받는다.
+    fn max_input_chars(self) -> usize {
+        match self {
+            AssistKind::Translate | AssistKind::Hints => 2000,
+            AssistKind::Review => 30_000,
+        }
+    }
+
+    /// Bedrock의 최대 출력 토큰. 평가는 목록과 설명이 길다.
+    fn max_tokens(self) -> i32 {
+        match self {
+            AssistKind::Translate | AssistKind::Hints => bedrock::CHAT_MAX_TOKENS,
+            AssistKind::Review => 2500,
+        }
+    }
+}
+
+/// 번역이나 힌트를 스트리밍으로 받는다. 대화 스트림은 건드리지 않는다.
+#[tauri::command]
+pub async fn assist_stream(
+    kind: AssistKind,
+    language: String,
+    target: String,
+    text: String,
+    on_event: Channel<ChatEvent>,
+    state: State<'_, AppState>,
+    chat: State<'_, ChatState>,
+) -> Result<(), String> {
+    if let Some(problem) = state.problem() {
+        return Err(problem);
+    }
+    if text.trim().is_empty() || text.chars().count() > kind.max_input_chars() {
+        return Err("번역하거나 힌트를 만들 글이 올바르지 않습니다".to_string());
+    }
+    let settings = state.settings();
+    let system = crate::prompt::assist_prompt(kind, &language, &target, settings.speech_style)
+        .ok_or_else(|| format!("지원하지 않는 언어: {language}, {target}"))?;
+    let messages = vec![ChatMessage {
+        role: "user".to_string(),
+        text,
+    }];
+    let task = spawn_reply(
+        &settings,
+        &state,
+        &chat,
+        system,
+        messages,
+        kind.max_tokens(),
+        on_event,
+    )
+    .await?;
+    let slot = match kind {
+        AssistKind::Translate => &chat.translate_task,
+        AssistKind::Hints => &chat.hints_task,
+        AssistKind::Review => &chat.review_task,
+    };
+    ChatState::replace_in(slot, Some(task));
+    Ok(())
 }

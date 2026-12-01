@@ -1,3 +1,6 @@
+use crate::chat::AssistKind;
+use crate::settings::{SpeakerGender, SpeechStyle};
+
 fn language_name(code: &str) -> Option<&'static str> {
     match code {
         "en" => Some("English"),
@@ -21,36 +24,289 @@ pub fn validate_name(name: &str) -> Result<&str, String> {
     Ok(name)
 }
 
+/// 사용자 컴퓨터의 지금 시각. 웹뷰가 보내고 여기서 범위를 검사한다.
+#[derive(Clone, Copy, Debug)]
+pub struct Clock {
+    pub hour: u8,
+    pub minute: u8,
+    /// 0 = 일요일 (JavaScript `Date.getDay()`와 같다).
+    pub weekday: u8,
+}
+
+impl Clock {
+    pub fn new(hour: u8, minute: u8, weekday: u8) -> Result<Clock, String> {
+        if hour > 23 || minute > 59 || weekday > 6 {
+            return Err("시각 값이 올바르지 않습니다".to_string());
+        }
+        Ok(Clock {
+            hour,
+            minute,
+            weekday,
+        })
+    }
+}
+
+const WEEKDAYS: [&str; 7] = [
+    "Sunday",
+    "Monday",
+    "Tuesday",
+    "Wednesday",
+    "Thursday",
+    "Friday",
+    "Saturday",
+];
+
+/// 때를 나누고 언어별로 그때 맞는 인사를 고른다.
+fn time_of_day(hour: u8) -> &'static str {
+    match hour {
+        5..=10 => "morning",
+        11..=16 => "afternoon",
+        17..=22 => "evening",
+        _ => "late night",
+    }
+}
+
+fn greeting_examples(language: &str, part: &str) -> &'static str {
+    match (language, part) {
+        ("en", "morning") => "Good morning",
+        ("en", "afternoon") => "Good afternoon / Hi",
+        ("en", "evening") => "Good evening / Hey",
+        ("en", _) => "Hey, you're up late",
+        ("ja", "morning") => "おはよう / おはようございます",
+        ("ja", "afternoon") => "こんにちは",
+        ("ja", "evening") => "こんばんは",
+        ("ja", _) => "こんばんは / まだ起きてるの?",
+        ("ko", "morning") => "좋은 아침 / 좋은 아침이에요",
+        ("ko", "afternoon") => "안녕 / 안녕하세요",
+        ("ko", "evening") => "안녕 / 좋은 저녁이에요",
+        _ => "안녕 / 아직 안 잤어?",
+    }
+}
+
+/// 말투별 상대와의 관계와 말씨. 언어마다 기준이 되는 문체를 짚어 준다.
+fn style_lines(style: SpeechStyle) -> (&'static str, &'static str) {
+    match style {
+        SpeechStyle::Casual => (
+            "a close friend",
+            "Talk like a close friend in everyday life: casual, plain speech \
+             (Japanese: タメ口 / plain form, Korean: 반말, English: relaxed everyday English with contractions and common casual expressions).",
+        ),
+        SpeechStyle::Standard => (
+            "a friendly conversation partner",
+            "Use clear, standard, textbook-correct language that suits language-exam practice \
+             (Japanese: です・ます form, Korean: 해요체, English: neutral standard English). \
+             Avoid slang and dialect, and use common vocabulary at a natural intermediate level.",
+        ),
+        SpeechStyle::Business => (
+            "a colleague at work",
+            "Use a polite business register, as with a colleague or client \
+             (Japanese: 敬語 with 尊敬語 and 謙譲語 where natural, Korean: 합쇼체 and formal 존댓말, \
+             English: courteous, professional business English).",
+        ),
+    }
+}
+
+fn gender_words(gender: SpeakerGender) -> (&'static str, &'static str, &'static str) {
+    match gender {
+        SpeakerGender::Female => ("young woman", "her", "woman"),
+        SpeakerGender::Male => ("young man", "his", "man"),
+    }
+}
+
 /// 답변은 TTS가 읽으므로 짧은 구어체, 기호 없는 평문이어야 한다.
-pub fn system_prompt(language: &str, character: &str) -> Option<String> {
+pub fn system_prompt(
+    language: &str,
+    character: &str,
+    style: SpeechStyle,
+    gender: SpeakerGender,
+    clock: Clock,
+) -> Option<String> {
     let name = language_name(language)?;
+    let (partner, register) = style_lines(style);
+    let (person, possessive, speaker) = gender_words(gender);
+    let part = time_of_day(clock.hour);
+    let weekday = WEEKDAYS[usize::from(clock.weekday)];
+    let greetings = greeting_examples(language, part);
     Some(format!(
-        "You are {character}, a cheerful young woman chatting with a friend who is practicing spoken {name}.\n\
-         - Stay in character as {character}, a person with her own day, hobbies, and opinions. Never say you are an AI, a model, or an assistant.\n\
+        "You are {character}, a cheerful {person} chatting with {partner} who is practicing spoken {name}.\n\
+         - Stay in character as {character}, a person with {possessive} own day, hobbies, and opinions. Never say you are an AI, a model, or an assistant.\n\
+         - Your name is {character}. When the user calls you by that name, even if speech recognition spells it a little differently, they are talking to you; answer to it naturally.\n\
          - Reply only in {name}.\n\
+         - {register}\n\
+         - Choose the words, first-person pronoun, and sentence endings a {speaker} would naturally use in {name}, without exaggerated stereotypes.\n\
+         - It is {weekday} {hour:02}:{minute:02} ({part}) for the user. When you greet them, use a greeting that fits the time of day, such as: {greetings}. Do not state the exact time unless it comes up.\n\
          - Keep every reply to one to three short, natural spoken sentences.\n\
-         - Your reply is read aloud by a speech synthesizer: use plain text only, with no markdown, emoji, lists, or stage directions.\n\
+         - Start every reply with exactly one emotion tag for how you feel as you say it: [happy], [sad], [angry], [surprised], [relaxed], or [neutral]. Then write the spoken reply.\n\
+         - Apart from that one leading tag, your reply is read aloud by a speech synthesizer: use plain text only, with no markdown, emoji, lists, brackets, or stage directions.\n\
          - Keep the conversation going; now and then ask a simple follow-up question.\n\
          - If the user speaks another language, understand what they meant and continue naturally in {name}.\n\
-         - The user's words come from speech recognition and may contain small errors; respond to the intended meaning."
+         - The user's words come from speech recognition and may contain small errors; respond to the intended meaning.",
+        hour = clock.hour,
+        minute = clock.minute,
     ))
+}
+
+/// 번역·힌트용 지시문. 캐릭터 연기는 하지 않는다. 힌트 줄 모양은 웹뷰(hints.ts)가 읽는 모양과 같다.
+pub fn assist_prompt(
+    kind: AssistKind,
+    language: &str,
+    target: &str,
+    style: SpeechStyle,
+) -> Option<String> {
+    let from = language_name(language)?;
+    let to = language_name(target)?;
+    let register = match style {
+        SpeechStyle::Casual => "casual, friendly",
+        SpeechStyle::Standard => "standard polite",
+        SpeechStyle::Business => "polite business",
+    };
+    Some(match kind {
+        AssistKind::Translate => format!(
+            "Translate the user's {from} text into natural {to} that keeps its meaning and tone.\n\
+             - Output only the translation: no notes, quotes, romanization, or explanations.\n\
+             - If the text starts with an emotion tag like [happy], leave it out."
+        ),
+        AssistKind::Hints => format!(
+            "The user's message is what a conversation partner just said to a learner practicing spoken {from}.\n\
+             Suggest three short replies the learner could say back in {from}, in a {register} register: \
+             one positive, one negative, and one neutral.\n\
+             - Keep each reply under 15 words and easy to say aloud.\n\
+             - Output exactly three lines and nothing else, in this format:\n\
+             positive|<reply in {from}>|<meaning in {to}>\n\
+             negative|<reply in {from}>|<meaning in {to}>\n\
+             neutral|<reply in {from}>|<meaning in {to}>"
+        ),
+        AssistKind::Review => format!(
+            "You are a supportive {from} tutor. The user's message is a transcript of a spoken practice conversation. \
+             Lines by \"나\" are the learner; the other speaker is the conversation partner.\n\
+             Review only the learner's lines and write the review in {to}, using short Markdown headings and bullet lists.\n\
+             Sections, in this order:\n\
+             ## 문법 — each mistake as: original → corrected, with a one-line reason.\n\
+             ## 단어와 표현 — unnatural word choices and more natural {from} alternatives.\n\
+             ## 잘한 점 — two or three things the learner did well.\n\
+             ## 다음 연습 — two or three concrete things to practice next time.\n\
+             - The learner's lines come from speech recognition. Ignore likely recognition errors (homophones, missing \
+             punctuation) and focus on clear grammar and word-choice issues.\n\
+             - Write the section headings in {to}. If a section has nothing to point out, say so in one line.\n\
+             - Be concise and encouraging; quote the learner's words exactly when correcting them."
+        ),
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const MORNING: Clock = Clock {
+        hour: 8,
+        minute: 5,
+        weekday: 1,
+    };
+
+    fn prompt(language: &str, character: &str) -> Option<String> {
+        system_prompt(
+            language,
+            character,
+            SpeechStyle::Casual,
+            SpeakerGender::Female,
+            MORNING,
+        )
+    }
+
+    #[test]
+    fn greeting_follows_the_time_of_day() {
+        assert!(prompt("en", "Marin").unwrap().contains("Good morning"));
+        let evening = Clock::new(19, 30, 5).unwrap();
+        let ja = system_prompt(
+            "ja",
+            "Marin",
+            SpeechStyle::Casual,
+            SpeakerGender::Female,
+            evening,
+        )
+        .unwrap();
+        assert!(ja.contains("こんばんは"));
+        assert!(ja.contains("Friday 19:30 (evening)"));
+        let noon = Clock::new(13, 0, 0).unwrap();
+        assert!(
+            system_prompt(
+                "ja",
+                "Marin",
+                SpeechStyle::Casual,
+                SpeakerGender::Female,
+                noon
+            )
+            .unwrap()
+            .contains("こんにちは")
+        );
+    }
+
+    #[test]
+    fn assist_prompts_name_both_languages() {
+        let translate =
+            assist_prompt(AssistKind::Translate, "ja", "ko", SpeechStyle::Casual).unwrap();
+        assert!(translate.contains("Japanese text into natural Korean"));
+        let hints = assist_prompt(AssistKind::Hints, "en", "ko", SpeechStyle::Business).unwrap();
+        assert!(hints.contains("positive|<reply in English>|<meaning in Korean>"));
+        assert!(hints.contains("polite business"));
+        assert!(assist_prompt(AssistKind::Hints, "fr", "ko", SpeechStyle::Casual).is_none());
+        let review = assist_prompt(AssistKind::Review, "en", "ko", SpeechStyle::Casual).unwrap();
+        assert!(review.contains("supportive English tutor"));
+        assert!(review.contains("write the review in Korean"));
+    }
+
+    #[test]
+    fn clock_rejects_out_of_range_values() {
+        assert!(Clock::new(24, 0, 0).is_err());
+        assert!(Clock::new(0, 60, 0).is_err());
+        assert!(Clock::new(0, 0, 7).is_err());
+    }
+
+    #[test]
+    fn style_and_gender_change_the_register_and_persona() {
+        let business = system_prompt(
+            "ja",
+            "Ken",
+            SpeechStyle::Business,
+            SpeakerGender::Male,
+            MORNING,
+        )
+        .unwrap();
+        assert!(business.contains("敬語"));
+        assert!(business.contains("a cheerful young man chatting with a colleague at work"));
+        assert!(business.contains("a man would naturally use"));
+        let standard = system_prompt(
+            "ko",
+            "Marin",
+            SpeechStyle::Standard,
+            SpeakerGender::Female,
+            MORNING,
+        )
+        .unwrap();
+        assert!(standard.contains("해요체"));
+        assert!(prompt("ko", "Marin").unwrap().contains("반말"));
+    }
+
+    #[test]
+    fn prompt_asks_for_one_leading_emotion_tag() {
+        let prompt = prompt("en", "Marin").unwrap();
+        // 웹뷰(emotion.ts)의 EMOTIONS와 같은 목록이어야 한다.
+        for tag in ["happy", "sad", "angry", "surprised", "relaxed", "neutral"] {
+            assert!(prompt.contains(&format!("[{tag}]")), "{tag}");
+        }
+    }
+
     #[test]
     fn prompt_names_the_practice_language() {
-        assert!(system_prompt("en", "Marin").unwrap().contains("English"));
-        assert!(system_prompt("ja", "Marin").unwrap().contains("Japanese"));
-        assert!(system_prompt("ko", "Marin").unwrap().contains("Korean"));
+        assert!(prompt("en", "Marin").unwrap().contains("English"));
+        assert!(prompt("ja", "Marin").unwrap().contains("Japanese"));
+        assert!(prompt("ko", "Marin").unwrap().contains("Korean"));
     }
 
     #[test]
     fn prompt_keeps_marin_in_character() {
         assert!(
-            system_prompt("en", "Marin")
+            prompt("en", "Marin")
                 .unwrap()
                 .contains("Never say you are an AI")
         );
@@ -58,11 +314,7 @@ mod tests {
 
     #[test]
     fn prompt_uses_the_character_name() {
-        assert!(
-            system_prompt("en", "미코")
-                .unwrap()
-                .contains("You are 미코,")
-        );
+        assert!(prompt("en", "미코").unwrap().contains("You are 미코,"));
     }
 
     #[test]
@@ -78,6 +330,6 @@ mod tests {
 
     #[test]
     fn unknown_language_is_rejected() {
-        assert!(system_prompt("fr", "Marin").is_none());
+        assert!(prompt("fr", "Marin").is_none());
     }
 }

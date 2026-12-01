@@ -1,12 +1,18 @@
 mod bedrock;
 mod chat;
 mod config;
+mod furigana;
+mod grok;
+mod history;
 mod llm;
+mod models;
 mod prompt;
 mod settings;
 mod soniox;
 mod state;
 mod transcript;
+mod voice;
+mod weather;
 
 use serde::Serialize;
 use settings::{Provider, SONIOX_SECRET, Settings};
@@ -92,6 +98,12 @@ fn report_error(message: String) {
     eprintln!("[webview] {message}");
 }
 
+/// 대화 창의 설정 버튼. 메뉴의 "설정…"과 같은 창을 연다.
+#[tauri::command]
+fn show_settings(app: AppHandle) {
+    open_settings(&app);
+}
+
 fn open_settings(app: &AppHandle) {
     let opened = match app.get_webview_window(SETTINGS_WINDOW) {
         Some(window) => window.set_focus(),
@@ -165,10 +177,21 @@ pub fn run() {
     // .env가 없어도 된다. 저장된 설정이 없을 때의 기본값으로만 쓴다.
     let _ = dotenvy::dotenv();
     tauri::Builder::default()
+        // 위젯을 끌어다 둔 위치를 기억했다가 다음에 켤 때 그 자리에 띄운다. 크기는 고정이라 위치만 저장한다.
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(tauri_plugin_window_state::StateFlags::POSITION)
+                .with_denylist(&[SETTINGS_WINDOW])
+                .build(),
+        )
         .manage(chat::ChatState::default())
+        .manage(grok::GrokSessions::default())
         .setup(|app| {
             let config_dir = app.path().app_config_dir()?;
-            app.manage(AppState::load(config_dir, |name| std::env::var(name).ok()));
+            let state = AppState::load(config_dir, |name| std::env::var(name).ok());
+            // 켤 때 보관 기간(14일)이 지난 대화를 지운다.
+            history::remove_expired(&state.transcript_dir);
+            app.manage(state);
             // 메뉴가 없어도 대화는 할 수 있으므로 실패해도 앱은 띄운다.
             if let Err(e) = build_menus(app) {
                 eprintln!("메뉴를 만들지 못했습니다: {e}");
@@ -181,10 +204,26 @@ pub fn run() {
             save_settings,
             set_secret,
             report_error,
+            show_settings,
             soniox::soniox_temp_key,
+            grok::grok_open,
+            grok::grok_send_text,
+            grok::grok_send_audio,
+            grok::grok_close,
+            voice::create_voice,
+            models::list_models,
+            furigana::furigana,
+            weather::search_places,
             chat::chat_stream,
             chat::chat_cancel,
-            transcript::append_transcript
+            chat::assist_stream,
+            transcript::append_transcript,
+            history::list_conversations,
+            history::read_conversation,
+            history::read_review,
+            history::save_review,
+            history::delete_conversation,
+            history::toggle_history
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

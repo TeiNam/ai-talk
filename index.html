@@ -11,20 +11,72 @@
     <main>
       <!-- 아바타를 잡고 끌면 위젯이 움직인다 -->
       <canvas id="avatar" width="720" height="960" role="img" aria-label="마린 아바타" data-tauri-drag-region></canvas>
-      <section class="dialogue" aria-label="대화">
+      <section id="dialogue" class="dialogue" aria-label="대화">
         <span id="name-tag" class="name-tag">마린</span>
-        <p class="user-line"><span class="who">나</span><span id="subtitle-user"></span></p>
+        <div class="window-controls">
+          <button id="history" type="button" class="glyph" aria-label="대화 목록" title="대화 목록">
+            <svg viewBox="-1 -1 26 26" aria-hidden="true"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" /></svg>
+          </button>
+          <button id="pin" type="button" class="glyph" aria-pressed="true" aria-label="항상 위에 표시">
+            <svg viewBox="-1 -1 26 26" aria-hidden="true"><path d="M9 4h6l-1 5 3 3v2H7v-2l3-3-1-5zM12 14v6" /></svg>
+          </button>
+          <button id="settings" type="button" class="glyph" aria-label="설정" title="설정">
+            <svg viewBox="-5 -5 34 34" aria-hidden="true">
+              <circle cx="12" cy="12" r="3" />
+              <path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z" />
+            </svg>
+          </button>
+          <button id="close" type="button" class="glyph" aria-label="닫기">
+            <svg viewBox="2 2 20 20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <!-- 채팅처럼 내 말은 오른쪽, 캐릭터 말은 왼쪽 -->
+        <p class="user-line"><span id="subtitle-user" class="bubble"></span><span class="who">나</span></p>
         <p id="subtitle-assistant" class="reply" aria-live="polite"></p>
+        <p id="translation" class="translation" hidden></p>
         <footer>
-          <select id="language" aria-label="연습 언어">
-            <option value="en">English</option>
-            <option value="ja">日本語</option>
-            <option value="ko">한국어</option>
-          </select>
+          <div class="language-picker">
+            <button id="language" type="button" class="glyph" aria-expanded="false" aria-controls="language-menu">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z" />
+              </svg>
+            </button>
+            <div id="language-menu" class="language-menu" role="group" aria-label="연습 언어 고르기" hidden>
+              <button type="button" class="glyph code" data-language="ko" aria-label="한국어">KO</button>
+              <button type="button" class="glyph code" data-language="en" aria-label="English">EN</button>
+              <button type="button" class="glyph code" data-language="ja" aria-label="日本語">JP</button>
+            </div>
+          </div>
+          <button id="translate" type="button" class="glyph translate" aria-pressed="false" aria-label="뜻 번역" title="뜻 번역">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 5h9M7.5 3v2M5 5c.8 3.2 2.7 5.6 5.5 7M10 5c-.8 3.2-2.7 5.6-5.5 7M12.5 21l4-10 4 10M14 17.5h5" />
+            </svg>
+          </button>
+          <button id="new-conversation" type="button" class="glyph" aria-label="새 대화" title="새 대화로 시작하기">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-3.2-6.4M20 4v4h-4M12 9v6M9 12h6" /></svg>
+          </button>
           <span id="status" role="status" aria-live="polite"></span>
-          <button id="toggle" type="button">대화 시작</button>
-          <button id="close" type="button" aria-label="닫기">×</button>
+          <button id="toggle" type="button" class="glyph mic" aria-pressed="false" aria-label="대화 시작">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="9" y="3" width="6" height="11" rx="3" />
+              <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7" />
+            </svg>
+          </button>
         </footer>
+        <!-- 힌트: 캐릭터가 물은 뒤 한동안 대답이 없으면 대화 상자 위에 따로 뜬다 -->
+        <aside id="hints" class="hints" aria-label="대답 힌트" hidden>
+          <div class="hints-head">
+            <span>이렇게 대답해 보세요</span>
+            <button id="hints-close" type="button" class="glyph hints-close" aria-label="힌트 닫기">
+              <svg viewBox="2 2 20 20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+            </button>
+          </div>
+          <ul id="hints-list"></ul>
+        </aside>
+        <button id="resize-grip" type="button" class="resize-grip" aria-label="대화 상자 크기 조절" title="끌어서 크기 조절">
+          <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M16 7L7 16M16 12l-4 4" /></svg>
+        </button>
       </section>
     </main>
   </body>

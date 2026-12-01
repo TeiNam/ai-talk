@@ -1,4 +1,4 @@
-import { openAvatar } from 'mesh-avatar';
+import { openAvatar, unpackAvatar } from 'mesh-avatar';
 import { cleanName, displayName } from './format';
 
 export const DEFAULT_AVATAR_URL = '/avatars/marin.mavatar';
@@ -22,12 +22,24 @@ export function storeName(name: string | null): void {
   else localStorage.removeItem(NAME_KEY);
 }
 
-/** 캐릭터의 원래 이름. 파일이 올바르지 않으면 던진다(검증 겸용). */
-export async function originalName(file: Blob | null): Promise<string> {
-  if (!file) return DEFAULT_CHARACTER_NAME;
+/** 매니페스트에 미리보기 그림이 없으면 Studio가 넣는 원본 그림을 쓴다. */
+const FALLBACK_THUMBNAIL = 'source.png';
+
+export interface AvatarInfo {
+  name: string;
+  thumbnail: Blob | null;
+}
+
+/** 캐릭터의 원래 이름과 미리보기 그림. 파일이 올바르지 않으면 던진다(검증 겸용). */
+export async function describeAvatar(file: Blob): Promise<AvatarInfo> {
   const opened = await openAvatar(file);
   try {
-    return displayName(opened.manifest.name);
+    const files = unpackAvatar(new Uint8Array(await file.arrayBuffer()));
+    const picture = files[opened.manifest.thumbnail ?? FALLBACK_THUMBNAIL];
+    return {
+      name: displayName(opened.manifest.name),
+      thumbnail: picture ? new Blob([new Uint8Array(picture)]) : null,
+    };
   } finally {
     opened.release();
   }

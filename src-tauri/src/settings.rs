@@ -10,7 +10,9 @@ const MAX_FIELD_CHARS: usize = 200;
 
 /// 키체인에 두는 비밀값 이름. Soniox와 키가 필요한 프로바이더들이다.
 pub const SONIOX_SECRET: &str = "soniox";
-const SECRET_NAMES: [&str; 5] = [SONIOX_SECRET, "anthropic", "openai", "gemini", "grok"];
+/// xAI 키는 Grok 대화 모델과 Grok 음성이 함께 쓴다.
+pub const GROK_SECRET: &str = "grok";
+const SECRET_NAMES: [&str; 5] = [SONIOX_SECRET, "anthropic", "openai", "gemini", GROK_SECRET];
 
 pub fn validate_secret_name(name: &str) -> Result<&str, String> {
     if SECRET_NAMES.contains(&name) {
@@ -63,9 +65,76 @@ impl Provider {
             Provider::Anthropic => Some("anthropic"),
             Provider::Openai => Some("openai"),
             Provider::Gemini => Some("gemini"),
-            Provider::Grok => Some("grok"),
+            Provider::Grok => Some(GROK_SECRET),
             Provider::Bedrock | Provider::Ollama | Provider::Lmstudio => None,
         }
+    }
+}
+
+/// 듣기(STT)와 말하기(TTS)를 맡는 음성 프로바이더.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum VoiceProvider {
+    #[default]
+    Soniox,
+    Grok,
+}
+
+impl VoiceProvider {
+    pub fn label(self) -> &'static str {
+        match self {
+            VoiceProvider::Soniox => "Soniox",
+            VoiceProvider::Grok => "xAI Grok",
+        }
+    }
+
+    pub fn secret_name(self) -> &'static str {
+        match self {
+            VoiceProvider::Soniox => SONIOX_SECRET,
+            VoiceProvider::Grok => GROK_SECRET,
+        }
+    }
+}
+
+/// 캐릭터의 말투. 기본은 친구 사이의 반말·평어체.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeechStyle {
+    #[default]
+    Casual,
+    /// 언어 시험 대비용 표준 정중체.
+    Standard,
+    Business,
+}
+
+/// 캐릭터가 어느 성별이 흔히 쓰는 표현으로 말할지.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum SpeakerGender {
+    #[default]
+    Female,
+    Male,
+}
+
+/// 날씨를 볼 곳. 도시를 검색해 고르거나 현재 위치로 정한다.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Place {
+    /// 화면과 AI 지시문에 쓰는 이름. 예: "서울, 대한민국".
+    pub name: String,
+    pub latitude: f64,
+    pub longitude: f64,
+}
+
+impl Place {
+    fn validated(self) -> Result<Place, String> {
+        let name = clean_field("위치 이름", &self.name)?;
+        let is_on_earth =
+            (-90.0..=90.0).contains(&self.latitude) && (-180.0..=180.0).contains(&self.longitude);
+        if name.is_empty() || !is_on_earth {
+            return Err("위치 값이 올바르지 않습니다".to_string());
+        }
+        Ok(Place { name, ..self })
     }
 }
 
@@ -73,6 +142,12 @@ impl Provider {
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub provider: Provider,
+    pub voice_provider: VoiceProvider,
+    pub speech_style: SpeechStyle,
+    pub speaker_gender: SpeakerGender,
+    /// 켜면 위치의 날씨를 AI 지시문에 넣는다. 기본은 꺼짐.
+    pub weather_enabled: bool,
+    pub place: Option<Place>,
     pub aws_profile: String,
     pub aws_region: String,
     /// 프로바이더별 모델 ID.
@@ -95,7 +170,7 @@ fn clean_field(label: &str, value: &str) -> Result<String, String> {
     Ok(value.to_string())
 }
 
-fn clean_url(label: &str, value: &str) -> Result<String, String> {
+pub(crate) fn clean_url(label: &str, value: &str) -> Result<String, String> {
     let text = clean_field(label, value)?;
     let invalid = || format!("{label} 주소가 올바르지 않습니다. 예: http://localhost:1234/v1");
     let url = reqwest::Url::parse(&text).map_err(|_| invalid())?;
@@ -120,6 +195,11 @@ impl Settings {
         };
         Settings {
             provider: Provider::Bedrock,
+            voice_provider: VoiceProvider::Soniox,
+            speech_style: SpeechStyle::Casual,
+            speaker_gender: SpeakerGender::Female,
+            weather_enabled: false,
+            place: None,
             aws_profile: value("AWS_PROFILE").unwrap_or_default(),
             aws_region: value("AWS_REGION").unwrap_or_else(|| DEFAULT_AWS_REGION.to_string()),
             models: BTreeMap::from([
@@ -145,6 +225,11 @@ impl Settings {
         let aws_region = clean_field("AWS 리전", &self.aws_region)?;
         Ok(Settings {
             provider: self.provider,
+            voice_provider: self.voice_provider,
+            speech_style: self.speech_style,
+            speaker_gender: self.speaker_gender,
+            weather_enabled: self.weather_enabled,
+            place: self.place.map(Place::validated).transpose()?,
             aws_profile: clean_field("AWS 프로필", &self.aws_profile)?,
             aws_region: if aws_region.is_empty() {
                 DEFAULT_AWS_REGION.to_string()
@@ -181,13 +266,15 @@ impl Settings {
     /// 대화를 시작할 수 없는 이유. 빠진 항목의 이름만 말하고 값은 넣지 않는다.
     pub fn problem(&self, has_secret: impl Fn(&str) -> bool) -> Option<String> {
         let label = self.provider.label();
+        let voice = self.voice_provider;
         let missing: Vec<String> = [
-            (!has_secret(SONIOX_SECRET)).then(|| "Soniox API 키".to_string()),
+            (!has_secret(voice.secret_name())).then(|| format!("{} API 키", voice.label())),
             (self.provider == Provider::Bedrock && self.aws_profile.is_empty())
                 .then(|| "AWS 프로필".to_string()),
+            // 음성과 대화 모델이 같은 xAI 키를 쓰면 한 번만 말한다.
             self.provider
                 .secret_name()
-                .filter(|name| !has_secret(name))
+                .filter(|name| !has_secret(name) && *name != voice.secret_name())
                 .map(|_| format!("{label} API 키")),
             self.model().is_empty().then(|| format!("{label} 모델")),
         ]
@@ -241,6 +328,23 @@ mod tests {
         let problem = s.problem(no_keys).unwrap();
         assert!(problem.contains("Soniox API 키"));
         assert!(!problem.contains("secret-profile"));
+    }
+
+    #[test]
+    fn grok_voice_needs_the_xai_key_once() {
+        let mut s = Settings::defaults(env(&[("AWS_PROFILE", "p")]));
+        s.voice_provider = VoiceProvider::Grok;
+        let has_only_soniox = |name: &str| name == SONIOX_SECRET;
+        assert!(
+            s.problem(has_only_soniox)
+                .unwrap()
+                .contains("xAI Grok API 키")
+        );
+        s.provider = Provider::Grok;
+        s.models.insert(Provider::Grok, "grok-4.7".into());
+        let problem = s.problem(has_only_soniox).unwrap();
+        assert_eq!(problem.matches("API 키").count(), 1);
+        assert_eq!(s.problem(|name| name == GROK_SECRET), None);
     }
 
     #[test]
@@ -306,6 +410,11 @@ mod tests {
             serde_json::from_str(r#"{"provider":"gemini","models":{"gemini":"g"},"future":1}"#)
                 .unwrap();
         assert_eq!(s.provider, Provider::Gemini);
+        assert_eq!(s.voice_provider, VoiceProvider::Soniox);
+        assert_eq!(s.speech_style, SpeechStyle::Casual);
+        assert_eq!(s.speaker_gender, SpeakerGender::Female);
+        assert!(!s.weather_enabled);
+        assert_eq!(s.place, None);
         assert_eq!(s.model(), "g");
         assert_eq!(s.aws_region, "ap-northeast-2");
         let json = serde_json::to_string(&s).unwrap();
@@ -325,6 +434,29 @@ mod tests {
         );
         s.provider = Provider::Lmstudio;
         assert_eq!(s.base_url(), Some("http://localhost:1234/v1"));
+    }
+
+    #[test]
+    fn places_must_be_on_earth_with_a_name() {
+        let mut s = Settings::defaults(env(&[]));
+        s.place = Some(Place {
+            name: " 서울 ".into(),
+            latitude: 37.57,
+            longitude: 126.98,
+        });
+        assert_eq!(s.clone().validated().unwrap().place.unwrap().name, "서울");
+        s.place = Some(Place {
+            name: "x".into(),
+            latitude: 91.0,
+            longitude: 0.0,
+        });
+        assert!(s.clone().validated().is_err());
+        s.place = Some(Place {
+            name: "a\nb".into(),
+            latitude: 0.0,
+            longitude: 0.0,
+        });
+        assert!(s.validated().is_err());
     }
 
     #[test]

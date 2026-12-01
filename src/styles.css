@@ -1,7 +1,7 @@
 :root {
   font-family: -apple-system, 'Apple SD Gothic Neo', 'Hiragino Sans', sans-serif;
   font-size: 14px;
-  color: #fdf6fb;
+  color: var(--dlg-text, #fdf6fb);
   background: transparent;
 }
 
@@ -12,14 +12,17 @@ html, body { height: 100%; margin: 0; background: transparent; overflow: hidden;
 main { position: relative; height: 100%; }
 
 /* 캔버스(3:4)는 창 너비에 맞추고, 대화 상자가 하반신 위에 겹친다 */
-#avatar { display: block; width: 100%; aspect-ratio: 3 / 4; cursor: grab; }
+/* 캐릭터는 창이 넓어져도 처음 크기(420px) 그대로 가운데에 둔다. */
+#avatar { display: block; width: 420px; max-width: 100%; margin: 0 auto; aspect-ratio: 3 / 4; cursor: grab; }
 #avatar:active { cursor: grabbing; }
 
 .dialogue {
+  /* 너비는 창을 따라간다. 창은 가운데를 기준으로 넓어지므로 캐릭터 가운데 아래에 머문다. */
   position: absolute; left: 10px; right: 10px; bottom: 10px;
   padding: 18px 14px 10px;
-  background: rgba(34, 22, 44, 0.88);
-  border: 2px solid rgba(255, 190, 220, 0.85);
+  /* 색은 설정의 화면 탭에서 고른 테마(appearance.ts)가 CSS 변수로 넣는다. 기본값은 벚꽃. */
+  background: var(--dlg-bg, rgba(34, 22, 44, 0.88));
+  border: 2px solid var(--dlg-border, rgba(255, 190, 220, 0.85));
   border-radius: 14px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35);
 }
@@ -28,19 +31,42 @@ main { position: relative; height: 100%; }
   position: absolute; top: -14px; left: 16px;
   padding: 3px 14px;
   font-weight: 700;
-  color: #3a1d33;
-  background: linear-gradient(#ffd3e6, #ffb3d1);
+  color: var(--tag-text, #3a1d33);
+  background: linear-gradient(var(--tag-from, #ffd3e6), var(--tag-to, #ffb3d1));
   border-radius: 10px;
 }
 
-.user-line { margin: 0 0 6px; min-height: 1.4em; font-size: 12px; color: #c9b8d6; line-height: 1.4; }
-.who { margin-right: 6px; padding: 0 6px; color: #2a2033; background: #c9b8d6; border-radius: 6px; }
+/* 내 말: 오른쪽 말풍선. 오른쪽 위 버튼 줄 아래에서 시작한다. */
+.user-line {
+  display: flex; justify-content: flex-end; align-items: flex-start; gap: 6px;
+  /* 비어 있을 때도 말풍선 한 줄 높이를 잡아 둬서 대화 상자 높이가 흔들리지 않게 한다. */
+  margin: 12px 0 8px 15%; min-height: calc(1.4em + 4px);
+  font-size: calc(var(--chat-font, 16px) * 0.75); color: var(--dlg-muted, #c9b8d6); line-height: 1.4;
+}
+.who { flex: none; padding: 0 6px; color: var(--who-text, #2a2033); background: var(--dlg-muted, #c9b8d6); border-radius: 6px; }
+/* 내 말이 없을 때는 "나" 꼬리표도 숨긴다. 자리는 남겨 둬서 대화 상자 높이가 흔들리지 않는다. */
+.user-line:has(.bubble:empty) .who { visibility: hidden; }
+.bubble:not(:empty) {
+  padding: 2px 9px; text-align: right;
+  background: color-mix(in srgb, var(--dlg-muted, #c9b8d6) 18%, transparent);
+  border-radius: 10px 10px 3px 10px;
+}
 
-.reply { margin: 0; min-height: 4.5em; max-height: 7.5em; overflow-y: auto; font-size: 16px; line-height: 1.5; user-select: text; }
+/* 캐릭터 말: 왼쪽 정렬. 설정한 줄 수만큼 높이를 고정하고 넘치면 스크롤한다. */
+.reply {
+  margin: 0 15% 0 0; height: calc(var(--reply-lh) * 1em * var(--reply-lines, 4)); overflow-y: auto;
+  font-size: var(--chat-font, 16px); line-height: var(--reply-lh); text-align: left; user-select: text;
+}
+.dialogue { --reply-lh: 1.5; }
+
+/* 후리가나: 한자 위 작은 히라가나. 읽기 자리만큼 줄 간격을 넓힌다. */
+.dialogue.ruby { --reply-lh: 2.1; }
+.dialogue.ruby .user-line { line-height: 2; min-height: calc(2em + 4px); }
+rt { font-size: max(0.5em, 8px); font-weight: 500; color: var(--dlg-muted, #c9b8d6); user-select: none; }
 
 footer { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-#status { flex: 1; min-width: 0; font-size: 12px; color: #d9cbe4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#status.error { color: #ffb0b0; white-space: normal; }
+#status { flex: 1; min-width: 0; font-size: 12px; color: var(--dlg-muted, #d9cbe4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status.error { color: var(--dlg-danger, #ffb0b0); white-space: normal; }
 
 select, button {
   font: inherit; font-size: 12px; color: inherit;
@@ -50,4 +76,95 @@ select, button {
 }
 button { cursor: pointer; }
 button:disabled { opacity: 0.5; cursor: default; }
-select:focus-visible, button:focus-visible { outline: 2px solid #ffd3e6; outline-offset: 2px; }
+select:focus-visible, button:focus-visible { outline: 2px solid var(--dlg-accent, #ffd3e6); outline-offset: 2px; }
+
+/* ── 연습 언어: 배경 없는 단색 기호 ── */
+.language-picker, .language-menu { display: flex; align-items: center; gap: 4px; }
+.language-menu[hidden] { display: none; }
+
+button.glyph {
+  display: grid; place-items: center; min-width: 26px; min-height: 26px; padding: 2px;
+  color: inherit; background: none; border: none; opacity: 0.75;
+  transition: opacity 150ms ease-out;
+}
+button.glyph:hover, button.glyph[aria-expanded='true'] { opacity: 1; }
+button.glyph svg {
+  width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round;
+}
+
+/* 로고처럼 테두리만 두른 굵은 두 글자. 고른 언어만 또렷하게 보인다. */
+button.glyph.code {
+  min-width: 0; min-height: 0; padding: 2px 4px;
+  font-size: 10px; font-weight: 800; letter-spacing: 0.04em; line-height: 1;
+  border: 1.5px solid currentColor; border-radius: 5px; opacity: 0.45;
+}
+button.glyph.code:hover { opacity: 0.8; }
+button.glyph.code[aria-pressed='true'] { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  button.glyph { transition: none; }
+}
+
+/* ── 대화 상자 오른쪽 위: 핀, 닫기 ── */
+.window-controls { position: absolute; top: 4px; right: 6px; display: flex; gap: 2px; }
+button.glyph[aria-pressed='false'] { opacity: 0.45; }
+button.glyph[aria-pressed='false']:hover { opacity: 0.8; }
+button.glyph[aria-pressed='true'] svg { fill: currentColor; }
+#pin svg path { stroke-linecap: round; }
+#close svg { stroke-width: 2; stroke-linecap: round; }
+#settings svg { stroke-linecap: round; }
+#history svg, #new-conversation svg { stroke-linecap: round; stroke-width: 1.8; }
+/* 오른쪽 위 세 아이콘. 그림 비율은 index.html의 viewBox로 맞추고, 크기는 아래쪽 아이콘보다 2px 작게 둔다. */
+.window-controls button.glyph svg { width: 18px; height: 18px; stroke-width: 1.7; }
+
+/* ── 마이크: 대화 중이면 분홍으로 채운다 ── */
+button.glyph.mic svg { width: 22px; height: 22px; stroke-linecap: round; }
+button.glyph.mic[aria-pressed='false'] { opacity: 0.85; }
+button.glyph.mic[aria-pressed='true'] { color: var(--dlg-accent, #ffb3d1); opacity: 1; }
+button.glyph.mic[aria-pressed='true'] svg path { fill: none; }
+button.glyph.mic:disabled { opacity: 0.35; }
+
+/* ── 오른쪽 아래 크기 손잡이 ── */
+.resize-grip {
+  position: absolute; right: 2px; bottom: 2px; width: 18px; height: 18px; padding: 0;
+  color: var(--dlg-muted, #c9b8d6); background: none; border: none; opacity: 0.6;
+  cursor: nwse-resize; touch-action: none;
+}
+.resize-grip:hover, .resize-grip:active { opacity: 1; }
+.resize-grip svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+
+/* ── 뜻 번역 ── 대사 아래 작은 글씨. 켜면 두 줄 높이를 잡고 넘치면 스크롤한다. */
+.translation {
+  margin: 4px 15% 0 0; height: calc(1.45em * 2); overflow-y: auto;
+  font-size: calc(var(--chat-font, 16px) * 0.78); line-height: 1.45; color: var(--dlg-muted, #c9b8d6);
+  border-top: 1px dashed color-mix(in srgb, var(--dlg-muted, #c9b8d6) 45%, transparent); padding-top: 3px;
+  user-select: text;
+}
+button.glyph.translate[aria-pressed='true'] { color: var(--dlg-accent, #ffb3d1); opacity: 1; }
+button.glyph.translate[aria-pressed='true'] svg { fill: none; }
+
+/* ── 힌트 말풍선 ── 대화 상자 바로 위, 오른쪽에 붙는다. */
+.hints {
+  position: absolute; right: 6px; bottom: calc(100% + 18px); width: min(86%, 360px);
+  padding: 8px 10px 10px; font-size: calc(var(--chat-font, 16px) * 0.8); line-height: 1.4;
+  color: var(--dlg-text, #fdf6fb); background: var(--dlg-bg, rgba(34, 22, 44, 0.88));
+  border: 2px solid var(--dlg-border, rgba(255, 190, 220, 0.85)); border-radius: 14px 14px 4px 14px;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+  animation: hints-in 180ms ease-out;
+}
+.hints-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-weight: 700; color: var(--dlg-muted, #c9b8d6); }
+.hints-close { min-width: 22px; min-height: 22px; }
+.hints-close svg { width: 14px; height: 14px; stroke-width: 2; stroke-linecap: round; }
+.hints ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; }
+.hints li { display: grid; grid-template-columns: auto 1fr; column-gap: 8px; user-select: text; }
+.hints .tone {
+  grid-row: span 2; align-self: start; padding: 0 6px; font-size: 0.85em; font-weight: 700; border-radius: 6px;
+  color: var(--who-text, #2a2033); background: var(--dlg-muted, #c9b8d6);
+}
+.hints .tone.positive { background: #9fe0b0; color: #12351c; }
+.hints .tone.negative { background: #f2a7a7; color: #3d1212; }
+.hints .reply-text { font-weight: 600; }
+.hints .meaning { color: var(--dlg-muted, #c9b8d6); font-size: 0.9em; }
+@keyframes hints-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .hints { animation: none; } }
+[hidden] { display: none !important; }

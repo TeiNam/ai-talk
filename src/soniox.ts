@@ -1,5 +1,6 @@
 import { MicrophoneSource, SonioxClient } from '@soniox/client';
 import { errorMessage, tempKey } from './backend';
+import { micConstraints, storedInputId } from './devices';
 import type { Language } from './conversation';
 import { SAMPLE_RATE } from './player';
 
@@ -17,9 +18,6 @@ export const STT_OPTIONS = {
   enable_agent_text_input: true,
   auto_reconnect: true,
 } as const;
-
-/** Soniox 음성은 모든 언어를 말한다. 언어별로 바꾸고 싶으면 여기만 고친다. */
-export const VOICES: Record<Language, string> = { en: 'Nora', ja: 'Nora', ko: 'Nora' };
 
 export type SttToken = { text: string; is_final: boolean };
 export type FoldedTokens = { finalText: string; partial: string; ended: boolean };
@@ -45,7 +43,8 @@ export type Listener = {
   sendAgentText(text: string, isEndOfTurn: boolean): void;
 };
 
-export async function startListening(handlers: ListenHandlers): Promise<Listener> {
+/** terms는 잘 알아들어야 할 낱말(캐릭터 이름 등)이다. 인식이 그 표기 쪽으로 기운다. */
+export async function startListening(terms: string[], handlers: ListenHandlers): Promise<Listener> {
   const client = new SonioxClient({ api_key: () => tempKey('transcribe_websocket') });
   // 이번 사용자 턴에서 확정된 텍스트. 턴이 끝나면 비운다.
   let finalText = '';
@@ -59,9 +58,8 @@ export async function startListening(handlers: ListenHandlers): Promise<Listener
   const recording = client.realtime.record({
     ...STT_OPTIONS,
     language_hints: [...LANGUAGE_HINTS],
-    source: new MicrophoneSource({
-      constraints: { echoCancellation: true, noiseSuppression: true, channelCount: 1 },
-    }),
+    ...(terms.length ? { context: { terms } } : {}),
+    source: new MicrophoneSource({ constraints: micConstraints(storedInputId()) }),
   });
   recording.on('result', result => {
     const folded = foldTokens(finalText, result.tokens);
@@ -95,12 +93,17 @@ export type Speaker = {
   cancel(): void;
 };
 
-export async function startSpeaking(language: Language, handlers: SpeakHandlers): Promise<Speaker> {
+/** voice는 기본 목소리 이름이나 등록한 목소리 ID다. Soniox 목소리는 모든 언어를 말한다. */
+/** speed는 말하기 속도(배)다. 범위는 부르는 쪽(voice.ts)이 맞춘다. */
+export async function startSpeaking(
+  language: Language, voice: string, speed: number, handlers: SpeakHandlers,
+): Promise<Speaker> {
   const client = new SonioxClient({ api_key: () => tempKey('tts_rt') });
   const stream = await client.realtime.tts({
     model: TTS_MODEL,
-    voice: VOICES[language],
+    voice,
     language,
+    speed,
     audio_format: 'pcm_s16le',
     sample_rate: SAMPLE_RATE,
     return_timestamps: true,

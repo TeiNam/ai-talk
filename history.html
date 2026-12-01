@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>대화 목록</title>
+    <link rel="stylesheet" href="/src/settings.css" />
+    <link rel="stylesheet" href="/src/history.css" />
+    <script type="module" src="/src/history.ts" defer></script>
+  </head>
+  <body>
+    <div class="layout">
+      <nav class="sessions" aria-label="대화 목록">
+        <div class="sessions-head">
+          <h1>대화 목록</h1>
+          <button id="refresh" type="button" class="quiet" aria-label="목록 새로고침" title="목록 새로고침">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.3-5.7M20 4v4h-4" /></svg>
+          </button>
+        </div>
+        <ul id="session-list"></ul>
+        <p id="empty" class="hint" hidden>아직 대화가 없습니다. 대화 창에서 이야기를 나누면 여기에 쌓입니다.</p>
+        <p class="hint retention">마지막으로 말한 뒤 14일이 지난 대화는 평가와 함께 자동으로 지워집니다.</p>
+      </nav>
+
+      <main class="detail">
+        <p id="placeholder" class="hint placeholder">왼쪽에서 대화를 고르세요.</p>
+        <section id="conversation" hidden>
+          <header class="detail-head">
+            <h2 id="title"></h2>
+            <div class="row">
+              <button id="delete-button" type="button" class="quiet danger">삭제</button>
+              <button id="review-button" type="button" class="primary">평가하기</button>
+            </div>
+          </header>
+          <ol id="messages" class="messages"></ol>
+          <section class="review" aria-labelledby="review-title">
+            <h2 id="review-title">대화 평가</h2>
+            <p id="review-state" class="hint">평가하기를 누르면 문법, 단어 선택, 더 자연스러운 표현을 AI가 정리합니다.</p>
+            <div id="review" class="review-body"></div>
+          </section>
+        </section>
+        <p id="message" role="status" aria-live="polite"></p>
+      </main>
+    </div>
+  </body>
+</html>

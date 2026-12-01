@@ -18,7 +18,7 @@ fn matches_pattern(value: &str, pattern: &str) -> bool {
 }
 
 /// 세션 이름은 웹뷰가 만든다. 형식을 강제해 폴더 밖 경로가 되지 못하게 한다.
-fn session_file_name(session: &str) -> Result<String, String> {
+pub(crate) fn session_file_name(session: &str) -> Result<String, String> {
     if matches_pattern(session, "dddd-dd-dd-dddddd") {
         Ok(format!("{session}.md"))
     } else {

@@ -9,8 +9,8 @@ use tauri::ipc::Channel;
 
 use crate::chat::{ChatEvent, ChatMessage};
 
-/// 회화 답변은 1~3문장이므로 이 정도면 충분하다.
-const MAX_TOKENS: i32 = 300;
+/// 회화 답변은 1~3문장이므로 이 정도면 충분하다. 대화 평가처럼 긴 글은 부르는 쪽이 더 크게 준다.
+pub const CHAT_MAX_TOKENS: i32 = 300;
 
 /// 프로필의 credential_process(Roles Anywhere 등)는 AWS SDK가 실행한다.
 pub async fn client(profile: &str, region: &str) -> Client {
@@ -48,6 +48,7 @@ pub async fn stream_reply(
     model_id: String,
     system: String,
     messages: Vec<Message>,
+    max_tokens: i32,
     on_event: &Channel<ChatEvent>,
 ) -> Result<(), String> {
     let failed =
@@ -59,7 +60,7 @@ pub async fn stream_reply(
         .set_messages(Some(messages))
         .inference_config(
             InferenceConfiguration::builder()
-                .max_tokens(MAX_TOKENS)
+                .max_tokens(max_tokens)
                 .build(),
         )
         .send()

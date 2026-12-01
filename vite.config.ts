@@ -10,8 +10,8 @@ export default defineConfig(() => ({
   //
   // 1. prevent Vite from obscuring rust errors
   clearScreen: false,
-  // 대화 위젯과 설정 창, 두 페이지를 빌드한다.
-  build: { rollupOptions: { input: { main: 'index.html', settings: 'settings.html' } } },
+  // 대화 위젯, 설정 창, 대화 목록 창 세 페이지를 빌드한다.
+  build: { rollupOptions: { input: { main: 'index.html', settings: 'settings.html', history: 'history.html' } } },
   // 2. tauri expects a fixed port, fail if that port is not available
   server: {
     port: 1420,

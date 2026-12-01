@@ -12,66 +12,268 @@
       <button id="tab-character" role="tab" aria-controls="panel-character" aria-selected="true" type="button">캐릭터</button>
       <button id="tab-voice" role="tab" aria-controls="panel-voice" aria-selected="false" type="button">음성</button>
       <button id="tab-model" role="tab" aria-controls="panel-model" aria-selected="false" type="button">AI 모델</button>
+      <button id="tab-display" role="tab" aria-controls="panel-display" aria-selected="false" type="button">일반</button>
     </div>
 
     <section id="panel-character" role="tabpanel" aria-labelledby="tab-character">
-      <label for="character-name">이름</label>
-      <input id="character-name" type="text" maxlength="30" />
-      <p class="hint">이름표, AI가 자기를 부르는 이름, 대화 기록에 쓰입니다. 비우면 캐릭터의 원래 이름으로 돌아갑니다.</p>
-
-      <span class="label">캐릭터 파일</span>
-      <div class="row">
+      <fieldset class="group">
+        <legend>등록된 캐릭터</legend>
+        <div id="character-list" class="character-grid">
+          <button id="character-pick" type="button" class="add-card">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+            <span>캐릭터 추가</span>
+          </button>
+        </div>
         <input id="character-file" type="file" accept=".mavatar" hidden />
-        <button id="character-pick" type="button">.mavatar 파일 고르기</button>
-        <button id="character-reset" type="button">기본 캐릭터로</button>
+        <p class="hint">Mesh Avatar Studio에서 내보낸 <code>.mavatar</code> 파일을 추가할 수 있습니다.</p>
+      </fieldset>
+
+      <div class="group">
+        <label for="character-name">이름</label>
+        <input id="character-name" type="text" maxlength="30" />
+        <p class="hint">이름표, AI가 자기를 부르는 이름, 대화 기록에 쓰입니다. 비우면 캐릭터의 원래 이름으로 돌아갑니다.</p>
       </div>
-      <p class="hint">Mesh Avatar Studio에서 내보낸 <code>.mavatar</code> 파일을 쓸 수 있습니다.</p>
+
+      <div class="group">
+        <span class="label">대화 스타일</span>
+        <label for="speech-style">말투</label>
+        <select id="speech-style"></select>
+        <label for="speaker-gender">말투 성별</label>
+        <select id="speaker-gender"></select>
+        <p class="hint">
+          캐릭터가 이 말투와, 고른 성별이 흔히 쓰는 표현(일본어의 1인칭·문말 표현 등)으로 말합니다.
+          인사는 지금 시각에 맞춰 합니다(아침에는 Good morning·おはよう, 낮에는 こんにちは). 다음 답변부터 적용됩니다.
+        </p>
+      </div>
+
+      <div class="group">
+        <span class="label">목소리</span>
+        <p id="voice-current" class="voice-current"></p>
+        <input id="voice-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.webm,.aac" hidden />
+
+        <div class="consent" role="note" aria-labelledby="consent-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l9.5 17h-19L12 3zM12 10v4.5M12 17.5v.01" /></svg>
+          <div>
+            <p id="consent-title" class="consent-title">목소리 주인의 동의가 필요합니다</p>
+            <p>
+              본인 목소리이거나, 목소리 주인에게 복제 동의를 받았거나, 쓸 권리가 있는 음성만 올리세요.
+              성우·연예인·애니메이션 캐릭터처럼 다른 사람의 목소리를 동의 없이 복제하면 퍼블리시티권·저작권 침해가 될 수 있고,
+              프로바이더 약관 위반으로 계정이 막힐 수 있습니다.
+            </p>
+            <p>올린 파일은 지금 고른 음성 프로바이더(Soniox 또는 xAI)의 서버로 보내져 저장됩니다.</p>
+          </div>
+        </div>
+        <label class="consent-check">
+          <input id="voice-consent" type="checkbox" />
+          <span>이 음성의 주인에게 동의를 받았거나 쓸 권리가 있습니다.</span>
+        </label>
+        <div class="row voice-actions">
+          <button id="voice-pick" type="button" class="primary" disabled>목소리 파일 올리기</button>
+          <button id="voice-reset" type="button" class="quiet">기본 목소리로</button>
+        </div>
+        <p id="voice-limits" class="hint"></p>
+      </div>
     </section>
 
-    <section id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
-      <label for="soniox-key">Soniox API 키</label>
-      <div class="row">
-        <input id="soniox-key" type="password" autocomplete="off" spellcheck="false" />
-        <button id="soniox-save" type="button">저장</button>
-        <button id="soniox-delete" type="button">삭제</button>
+    <template id="character-card">
+      <div class="character-card">
+        <label class="character-option">
+          <input type="radio" name="character" class="visually-hidden" />
+          <span class="thumb"><img alt="" /></span>
+          <span class="character-name"></span>
+          <svg class="check" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
+        </label>
+        <button type="button" class="remove">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" /></svg>
+          <span class="remove-confirm">삭제</span>
+        </button>
       </div>
-      <p id="soniox-state" class="hint"></p>
-      <p class="hint">음성 인식과 음성 합성에 씁니다. 키는 macOS 키체인에 저장되고 화면에 다시 표시되지 않습니다.</p>
+    </template>
+
+    <section id="panel-voice" role="tabpanel" aria-labelledby="tab-voice" hidden>
+      <div class="group">
+        <label for="voice-provider">음성 프로바이더</label>
+        <select id="voice-provider"></select>
+        <p class="hint">듣기(음성 인식)와 말하기(음성 합성)를 모두 이 프로바이더가 맡습니다. 다음 대화부터 적용됩니다.</p>
+
+        <label for="voice-key" id="voice-key-label">API 키</label>
+        <div class="row">
+          <input id="voice-key" type="password" autocomplete="off" spellcheck="false" />
+          <button id="voice-key-save" type="button" class="primary">저장</button>
+          <button id="voice-key-delete" type="button" class="quiet">삭제</button>
+        </div>
+        <p id="voice-key-state" class="hint"></p>
+        <p id="voice-key-hint" class="hint"></p>
+      </div>
+
+      <div class="group">
+        <div class="range-head">
+          <label for="speech-speed">답변 말하기 속도</label>
+          <output id="speech-speed-value" for="speech-speed"></output>
+        </div>
+        <input id="speech-speed" type="range" />
+        <div class="row device-actions">
+          <button id="speech-speed-reset" type="button">보통 속도(1.0배)로</button>
+        </div>
+        <p class="hint">0.7배부터 1.3배까지. 음성 프로바이더가 직접 속도를 바꿔서 목소리 높이는 그대로이고 자막도 소리에 맞춰 나옵니다. 다음 답변부터 적용됩니다.</p>
+      </div>
+
+      <div class="group">
+        <span class="label">오디오 기기</span>
+        <label for="audio-input">입력(마이크)</label>
+        <select id="audio-input"></select>
+        <div id="output-fields">
+          <label for="audio-output">출력(스피커)</label>
+          <select id="audio-output"></select>
+        </div>
+        <p id="output-hint" class="hint" hidden>
+          이 화면에서는 출력 기기를 고를 수 없습니다. 메뉴 막대의 제어 센터나 시스템 설정의 사운드에서 출력 기기를 고르세요.
+        </p>
+        <p id="device-permission" class="hint error-hint" hidden>
+          마이크 권한이 없어 기기 이름을 볼 수 없습니다. 시스템 설정 › 개인정보 보호 및 보안 › 마이크에서 이 앱을 허용한 뒤 새로고침하세요.
+        </p>
+        <div class="row device-actions">
+          <button id="devices-refresh" type="button">기기 목록 새로고침</button>
+        </div>
+        <p class="hint">마이크는 다음에 대화를 시작할 때부터, 스피커는 바로 바뀝니다. 고른 기기가 빠지면 시스템 기본 기기를 씁니다.</p>
+      </div>
     </section>
 
     <section id="panel-model" role="tabpanel" aria-labelledby="tab-model" hidden>
-      <label for="provider">프로바이더</label>
-      <select id="provider"></select>
+      <div class="group">
+        <label for="provider">프로바이더</label>
+        <select id="provider"></select>
 
-      <div id="bedrock-fields">
-        <label for="aws-profile">AWS 프로필</label>
-        <input id="aws-profile" type="text" spellcheck="false" />
-        <p class="hint"><code>~/.aws/config</code>의 프로필 이름입니다. Roles Anywhere 프로필도 됩니다.</p>
-        <label for="aws-region">AWS 리전</label>
-        <input id="aws-region" type="text" spellcheck="false" />
-      </div>
-
-      <div id="key-fields">
-        <label for="provider-key">API 키</label>
-        <div class="row">
-          <input id="provider-key" type="password" autocomplete="off" spellcheck="false" />
-          <button id="provider-key-save" type="button">저장</button>
-          <button id="provider-key-delete" type="button">삭제</button>
+        <div id="bedrock-fields">
+          <label for="aws-profile">AWS 프로필</label>
+          <input id="aws-profile" type="text" spellcheck="false" />
+          <p class="hint"><code>~/.aws/config</code>의 프로필 이름입니다. Roles Anywhere 프로필도 됩니다.</p>
+          <label for="aws-region">AWS 리전</label>
+          <input id="aws-region" type="text" spellcheck="false" />
         </div>
-        <p id="provider-key-state" class="hint"></p>
-      </div>
 
-      <div id="local-fields">
-        <label for="local-url">서버 주소</label>
-        <input id="local-url" type="text" spellcheck="false" />
-      </div>
+        <div id="key-fields">
+          <label for="provider-key">API 키</label>
+          <div class="row">
+            <input id="provider-key" type="password" autocomplete="off" spellcheck="false" />
+            <button id="provider-key-save" type="button" class="primary">저장</button>
+            <button id="provider-key-delete" type="button" class="quiet">삭제</button>
+          </div>
+          <p id="provider-key-state" class="hint"></p>
+        </div>
 
-      <label for="model">모델 ID</label>
-      <input id="model" type="text" spellcheck="false" />
+        <div id="local-fields">
+          <label for="local-url">서버 주소</label>
+          <input id="local-url" type="text" spellcheck="false" />
+        </div>
+
+        <label for="model">모델</label>
+        <div class="row">
+          <select id="model"></select>
+          <button id="model-refresh" type="button">목록 새로고침</button>
+        </div>
+        <p id="model-state" class="hint"></p>
+      </div>
 
       <div class="row end">
         <button id="model-save" type="button" class="primary">이 프로바이더로 저장</button>
       </div>
+    </section>
+
+    <section id="panel-display" role="tabpanel" aria-labelledby="tab-display" hidden>
+      <fieldset class="group">
+        <legend>대화 상자 테마</legend>
+        <div id="theme-list" class="theme-grid"></div>
+        <p class="hint">대화 상자의 바탕, 테두리, 이름표 색이 바뀝니다. 고르면 바로 적용됩니다.</p>
+      </fieldset>
+      <div class="group">
+        <span class="label">대화 상자 크기와 글자</span>
+        <div class="range-head">
+          <label for="layout-font">글자 크기</label>
+          <output id="layout-font-value" for="layout-font"></output>
+        </div>
+        <input id="layout-font" type="range" step="1" />
+        <div class="range-head">
+          <label for="layout-width">너비</label>
+          <output id="layout-width-value" for="layout-width"></output>
+        </div>
+        <input id="layout-width" type="range" step="5" />
+        <div class="range-head">
+          <label for="layout-lines">높이(대사 줄 수)</label>
+          <output id="layout-lines-value" for="layout-lines"></output>
+        </div>
+        <input id="layout-lines" type="range" step="1" />
+        <div class="row device-actions">
+          <button id="layout-reset" type="button">기본 크기로 되돌리기</button>
+        </div>
+        <p class="hint">너비는 처음 크기부터 두 배까지이고, 창이 캐릭터를 가운데 둔 채 양옆으로 넓어집니다. 대화 상자 오른쪽 아래 모서리를 끌어도 바뀝니다.</p>
+      </div>
+
+      <div class="group">
+        <span class="label">뜻 번역과 대답 힌트</span>
+        <label for="translate-target">번역 언어</label>
+        <select id="translate-target">
+          <option value="ko">한국어</option>
+          <option value="en">English</option>
+          <option value="ja">日本語</option>
+        </select>
+        <p class="hint">대화 창 아래쪽의 번역 버튼을 켜면 캐릭터의 대사를 이 언어로 옮겨 대사 아래에 보입니다. 연습 언어와 같으면 옮기지 않습니다.</p>
+        <label class="consent-check">
+          <input id="hints-enabled" type="checkbox" />
+          <span>대답 힌트 보이기</span>
+        </label>
+        <p class="hint">대화 중에 캐릭터가 질문한 뒤 15초 동안 대답이 없으면, 긍정·부정·중립 대답 예시를 뜻과 함께 대화 상자 위에 띄웁니다. 말을 시작하면 사라집니다.</p>
+      </div>
+
+      <div class="group">
+        <label class="consent-check nudge-toggle">
+          <input id="weather-enabled" type="checkbox" />
+          <span>위치와 날씨를 대화에 쓰기</span>
+        </label>
+        <p id="place-current" class="voice-current"></p>
+        <label for="place-query">도시 찾기</label>
+        <div class="row">
+          <input id="place-query" type="text" placeholder="예: 서울, 부산, Tokyo" spellcheck="false" />
+          <button id="place-search" type="button">찾기</button>
+        </div>
+        <div id="place-results-row" class="row device-actions" hidden>
+          <select id="place-results" aria-label="찾은 위치"></select>
+          <button id="place-save" type="button" class="primary">이 위치로</button>
+        </div>
+        <div class="row device-actions">
+          <button id="place-locate" type="button">현재 위치로 찾기</button>
+        </div>
+        <p class="hint">
+          켜 두면 캐릭터가 그곳의 날씨를 알고 있다가, 사용자가 날씨나 외출 이야기를 꺼낼 때만 활용합니다. 먼저 날씨 이야기를 하지는 않습니다. 날씨는 30분마다 새로 받습니다.
+          좌표는 날씨를 받으려고 Open-Meteo로, 위치 이름과 날씨는 AI 지시문에 담겨 AI 프로바이더로 보내집니다.
+        </p>
+      </div>
+
+      <div class="group">
+        <label class="consent-check nudge-toggle">
+          <input id="furigana-enabled" type="checkbox" />
+          <span>일본어 한자에 읽는 법(후리가나) 표시</span>
+        </label>
+        <p class="hint">연습 언어가 일본어일 때 대화 상자의 한자 위에 히라가나를 작게 붙입니다. 사전으로 읽는 법을 정해서 가끔 틀릴 수 있습니다.</p>
+      </div>
+
+      <div class="group">
+        <label class="consent-check nudge-toggle">
+          <input id="nudge-enabled" type="checkbox" />
+          <span>캐릭터가 먼저 말 걸기</span>
+        </label>
+        <div class="nudge-interval" role="group" aria-label="말 거는 간격">
+          <input id="nudge-hours" type="number" min="0" max="24" step="1" inputmode="numeric" aria-label="시간" />
+          <span>시간</span>
+          <input id="nudge-minutes" type="number" min="0" max="59" step="1" inputmode="numeric" aria-label="분" />
+          <span>분마다</span>
+        </div>
+        <p class="hint">
+          앱이 켜져 있는 동안, 이 시간만큼 아무 대화가 없으면 캐릭터가 먼저 말을 겁니다. 대화를 켜지 않아도 말을 걸지만,
+          대답하려면 마이크를 누르세요. 말을 걸 때마다 AI 모델과 음성 합성 요금이 듭니다.
+        </p>
+      </div>
+      <p class="hint window-hint">대화 창은 끌어다 놓은 위치를 기억했다가 다음에 켤 때 그 자리에 뜹니다.</p>
     </section>
 
     <p id="message" role="status" aria-live="polite"></p>
