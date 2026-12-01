@@ -173,20 +173,26 @@ pub fn read_review(session: String, state: State<'_, AppState>) -> Result<Option
     }
 }
 
+/// 평가를 대화 옆에 쓴다. 대화가 이미 지워졌으면 평가만 남지 않게 거절한다.
+fn write_review(dir: &Path, session: &str, review: &str) -> Result<(), String> {
+    let conversation = dir.join(session_file_name(session)?);
+    if review.trim().is_empty() || review.chars().count() > MAX_REVIEW_CHARS {
+        return Err("저장할 평가가 올바르지 않습니다".to_string());
+    }
+    if !conversation.exists() {
+        return Err("대화가 지워져 평가를 저장하지 않았습니다".to_string());
+    }
+    fs::write(dir.join(format!("{session}{REVIEW_SUFFIX}")), review)
+        .map_err(|e| format!("평가를 저장하지 못했습니다: {e}"))
+}
+
 #[tauri::command]
 pub fn save_review(
     session: String,
     review: String,
     state: State<'_, AppState>,
 ) -> Result<(), String> {
-    session_file_name(&session)?;
-    if review.trim().is_empty() || review.chars().count() > MAX_REVIEW_CHARS {
-        return Err("저장할 평가가 올바르지 않습니다".to_string());
-    }
-    let path = state
-        .transcript_dir
-        .join(format!("{session}{REVIEW_SUFFIX}"));
-    fs::write(path, review).map_err(|e| format!("평가를 저장하지 못했습니다: {e}"))
+    write_review(&state.transcript_dir, &session, &review)
 }
 
 /// 대화 목록 창을 연다. 이미 열려 있으면 닫는다(대화 창의 목록 버튼이 켜고 끄는 데 쓴다).
@@ -285,5 +291,28 @@ mod tests {
         );
         let long = "a".repeat(PREVIEW_CHARS + 5);
         assert!(preview_of(&[line(true, &long)]).ends_with('…'));
+    }
+
+    #[test]
+    fn a_review_is_saved_only_while_its_conversation_exists() {
+        let dir = std::env::temp_dir().join(format!("talk-with-ai-review-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let session = "2026-12-01-091530";
+        assert!(write_review(&dir, session, "## 평가").is_err());
+        assert!(!dir.join(format!("{session}{REVIEW_SUFFIX}")).exists());
+        fs::write(
+            dir.join(format!("{session}.md")),
+            "- 09:15:30 [en] **나**: hi\n",
+        )
+        .unwrap();
+        write_review(&dir, session, "## 평가").unwrap();
+        assert_eq!(
+            fs::read_to_string(dir.join(format!("{session}{REVIEW_SUFFIX}"))).unwrap(),
+            "## 평가"
+        );
+        assert!(write_review(&dir, session, "   ").is_err());
+        assert!(write_review(&dir, "../x", "## 평가").is_err());
+        fs::remove_dir_all(dir).unwrap();
     }
 }

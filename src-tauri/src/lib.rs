@@ -7,6 +7,7 @@ mod grok;
 mod history;
 mod llm;
 mod models;
+mod net;
 mod prompt;
 mod settings;
 mod soniox;

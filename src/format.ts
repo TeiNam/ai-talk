@@ -10,10 +10,13 @@ const MAX_NAME_LENGTH = 30;
  * 캐릭터 이름으로 쓸 수 있게 다듬는다. 남는 글자가 없으면 null.
  * 이름은 AI 지시문과 기록 파일에 들어가므로 글자·숫자와 `. ' -`만 남긴다(Rust도 같은 규칙으로 검증한다).
  */
+const USER_SPEAKER = '나';
+
 export function cleanName(input: string): string | null {
   const kept = input.replace(/\s+/g, ' ').replace(/[^\p{L}\p{N} .'-]/gu, '').replace(/ +/g, ' ').trim();
   const name = [...kept].slice(0, MAX_NAME_LENGTH).join('').trim();
-  return name === '' ? null : name;
+  // '나'는 대화 기록에서 사용자를 가리킨다. 캐릭터가 쓰면 누가 한 말인지 가릴 수 없다(Rust도 거절한다).
+  return name === '' || name === USER_SPEAKER ? null : name;
 }
 
 /** 아바타 파일의 이름에서 "Miko (qipao)" 같은 괄호 설명을 뺀다. */

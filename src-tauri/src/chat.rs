@@ -1,4 +1,5 @@
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use aws_sdk_bedrockruntime::Client;
 use serde::{Deserialize, Serialize};
@@ -30,6 +31,8 @@ pub struct ChatState {
     /// 만들 때 쓴 (프로필, 리전)과 함께 둔다. 설정이 바뀌면 다시 만든다.
     bedrock: tokio::sync::Mutex<Option<((String, String), Client)>>,
     task: Mutex<Option<JoinHandle<()>>>,
+    /// 가장 최근 대화 요청의 번호. 준비(날씨, 자격 증명)에 오래 걸린 옛 요청이 새 답변을 끊지 못하게 한다.
+    latest_request: AtomicU64,
     /// 번역과 힌트는 대화 스트림과 따로 돈다. 종류마다 하나만 두고 새 요청이 오면 앞의 것을 끊는다.
     translate_task: Mutex<Option<JoinHandle<()>>>,
     hints_task: Mutex<Option<JoinHandle<()>>>,
@@ -37,6 +40,21 @@ pub struct ChatState {
 }
 
 impl ChatState {
+    /// 새 대화 요청의 번호를 받는다. 이 뒤로 온 요청이나 취소가 있으면 이 번호는 낡은 것이 된다.
+    fn begin_request(&self) -> u64 {
+        self.latest_request.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn is_latest(&self, request: u64) -> bool {
+        self.latest_request.load(Ordering::SeqCst) == request
+    }
+
+    /// 진행 중인 답변을 끊고, 아직 준비 중인 요청도 시작하지 못하게 한다.
+    fn cancel(&self) {
+        self.latest_request.fetch_add(1, Ordering::SeqCst);
+        self.replace_task(None);
+    }
+
     /// 이전 스트림을 중단하고 새 태스크(없으면 None)로 바꾼다.
     fn replace_task(&self, next: Option<JoinHandle<()>>) {
         Self::replace_in(&self.task, next);
@@ -80,6 +98,7 @@ pub async fn chat_stream(
     if let Some(problem) = state.problem() {
         return Err(problem);
     }
+    let request = chat.begin_request();
     let settings = state.settings();
     let clock = Clock::new(hour, minute, weekday)?;
     let system = system_prompt(
@@ -109,6 +128,11 @@ pub async fn chat_stream(
         on_event,
     )
     .await?;
+    // 준비하는 사이 취소됐거나 더 새 요청이 왔으면 이 답변은 버린다.
+    if !chat.is_latest(request) {
+        task.abort();
+        return Ok(());
+    }
     chat.replace_task(Some(task));
     Ok(())
 }
@@ -174,7 +198,7 @@ fn finish(result: Result<(), String>, on_event: &Channel<ChatEvent>) {
 
 #[tauri::command]
 pub fn chat_cancel(chat: State<'_, ChatState>) {
-    chat.replace_task(None);
+    chat.cancel();
 }
 
 /// 대화와 따로 부르는 보조 작업.
@@ -248,4 +272,27 @@ pub async fn assist_stream(
     };
     ChatState::replace_in(slot, Some(task));
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_newest_request_may_register_its_stream() {
+        let chat = ChatState::default();
+        let first = chat.begin_request();
+        assert!(chat.is_latest(first));
+        let second = chat.begin_request();
+        assert!(!chat.is_latest(first));
+        assert!(chat.is_latest(second));
+    }
+
+    #[test]
+    fn cancelling_drops_a_request_that_is_still_preparing() {
+        let chat = ChatState::default();
+        let pending = chat.begin_request();
+        chat.cancel();
+        assert!(!chat.is_latest(pending));
+    }
 }

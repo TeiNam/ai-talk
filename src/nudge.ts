@@ -40,9 +40,12 @@ export function nudgeMinutesFrom(hours: number, minutes: number): number | strin
   return total;
 }
 
-/** 마지막으로 무슨 일이 있고 나서 간격이 지났는지. */
-export function isNudgeDue(lastActivityAt: number, now: number, minutes: number | null): boolean {
-  return minutes !== null && now - lastActivityAt >= minutes * 60_000;
+/** 대답 없이 연달아 말을 거는 최대 횟수. 자리를 비운 동안 끝없이 말을 걸며 사용료를 쓰지 않게 한다. */
+export const MAX_UNANSWERED_NUDGES = 2;
+
+/** 마지막으로 무슨 일이 있고 나서 간격이 지났는지. 대답 없이 건 횟수가 한도에 닿았으면 더 걸지 않는다. */
+export function isNudgeDue(lastActivityAt: number, now: number, minutes: number | null, unanswered = 0): boolean {
+  return minutes !== null && unanswered < MAX_UNANSWERED_NUDGES && now - lastActivityAt >= minutes * 60_000;
 }
 
 /** 먼저 말을 걸 때 보낼 대화 이력. 숨은 지시는 이번 요청에만 붙인다. */

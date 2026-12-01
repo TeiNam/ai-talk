@@ -385,7 +385,7 @@ pub async fn list_models(
             .and_then(|name| state.secret(name))
             .ok_or_else(|| format!("먼저 {label} API 키를 저장하세요"))
     };
-    let client = reqwest::Client::new();
+    let client = crate::net::client();
     match provider {
         Provider::Bedrock => {
             if query.aws_profile.trim().is_empty() {

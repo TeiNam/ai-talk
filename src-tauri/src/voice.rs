@@ -195,7 +195,7 @@ pub async fn create_voice(
             provider.label()
         )
     })?;
-    let client = reqwest::Client::new();
+    let client = crate::net::client();
     match provider {
         VoiceProvider::Soniox => create_soniox(&client, &key, &upload).await,
         VoiceProvider::Grok => create_grok(&client, &key, &upload).await,

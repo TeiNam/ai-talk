@@ -48,3 +48,9 @@ test('남는 글자가 없으면 이름이 아니다', () => {
   expect(cleanName('   ')).toBeNull();
   expect(cleanName('()[]')).toBeNull();
 });
+
+test("기록에서 사용자를 가리키는 '나'는 캐릭터 이름으로 쓸 수 없다", () => {
+  expect(cleanName('나')).toBeNull();
+  expect(cleanName(' 나 ')).toBeNull();
+  expect(cleanName('나나')).toBe('나나');
+});
