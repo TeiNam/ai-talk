@@ -49,10 +49,10 @@ jobs:
           node-version: lts/*
           cache: npm
 
-      # Apple Silicon과 Intel 맥 모두에서 도는 유니버설 앱을 만든다.
+      # Apple Silicon 전용 앱만 만든다. Intel 맥은 지원하지 않는다.
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin,x86_64-apple-darwin
+          targets: aarch64-apple-darwin
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -76,7 +76,7 @@ jobs:
           tagName: v__VERSION__
           releaseName: A.I Talk! v__VERSION__
           releaseBody: |
-            macOS용 A.I Talk! v__VERSION__ 입니다(Apple Silicon·Intel 유니버설).
+            macOS용 A.I Talk! v__VERSION__ 입니다(Apple Silicon 전용, Intel 맥은 지원하지 않습니다).
 
             서명·공증하지 않은 앱이라 처음 열 때 macOS가 막을 수 있습니다.
             응용 프로그램 폴더로 옮긴 뒤 터미널에서 아래를 한 번 실행하세요.
@@ -85,4 +85,4 @@ jobs:
           releaseDraft: false
           prerelease: false
           generateReleaseNotes: true
-          args: --target universal-apple-darwin
+          args: --target aarch64-apple-darwin
