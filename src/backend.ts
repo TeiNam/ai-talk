@@ -184,4 +184,7 @@ export type UpdateInfo = { current: string; latest: string; isNewer: boolean; ur
 /** GitHub Releases의 최신 릴리스와 지금 버전을 비교한다. */
 export const checkUpdate = (): Promise<UpdateInfo> => invoke('check_update');
 /** 이 저장소의 릴리스 페이지를 기본 브라우저로 연다. */
+/** 시스템 설정 › 개인정보 보호 및 보안 › 마이크를 연다. */
+export const openMicrophoneSettings = (): Promise<void> => invoke('open_microphone_settings');
+
 export const openReleasePage = (url: string): Promise<void> => invoke('open_release_page', { url });
