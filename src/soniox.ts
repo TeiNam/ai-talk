@@ -32,6 +32,8 @@ export function foldTokens(finalText: string, tokens: SttToken[]): FoldedTokens 
 }
 
 export type ListenHandlers = {
+  /** 서버에 연결돼 실제로 듣기 시작했다. 그 전에 한 말은 모아 뒀다가 보낸다. */
+  onConnected(): void;
   onPartial(text: string): void;
   onTurnEnd(text: string): void;
   onError(message: string): void;
@@ -47,7 +49,19 @@ export type Listener = {
 
 /** terms는 잘 알아들어야 할 낱말(캐릭터 이름 등)이다. 인식이 그 표기 쪽으로 기운다. */
 export async function startListening(terms: string[], handlers: ListenHandlers): Promise<Listener> {
-  const client = new SonioxClient({ api_key: () => tempKey('transcribe_websocket') });
+  // 임시 키는 누르자마자 받기 시작한다. SDK는 마이크를 연 뒤에야 키를 찾으므로, 미리 받아 두면 그만큼 빨리 연결된다.
+  // 다시 연결할 때는 새 키를 받는다.
+  let earlyKey: Promise<string> | null = tempKey('transcribe_websocket');
+  earlyKey.catch(() => {
+    // 실패는 SDK가 키를 찾을 때 같은 약속에서 받아 error 이벤트로 알린다.
+  });
+  const client = new SonioxClient({
+    api_key: () => {
+      const key = earlyKey ?? tempKey('transcribe_websocket');
+      earlyKey = null;
+      return key;
+    },
+  });
   // 이번 사용자 턴에서 확정된 텍스트. 턴이 끝나면 비운다.
   let finalText = '';
 
@@ -73,6 +87,7 @@ export async function startListening(terms: string[], handlers: ListenHandlers):
   recording.on('endpoint', () => {
     if (finalText.trim()) endTurn();
   });
+  recording.on('connected', () => handlers.onConnected());
   recording.on('error', error => handlers.onError(errorMessage(error)));
 
   return {
