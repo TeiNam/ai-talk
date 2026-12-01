@@ -1,5 +1,5 @@
 import { beforeEach, expect, test } from 'vitest';
-import { isNudgeDue, nudgeMessages, nudgeMinutesFrom, NUDGE_PROMPT, storedNudgeMinutes, storeNudgeMinutes } from './nudge';
+import { isNudgeDue, MAX_UNANSWERED_NUDGES, nudgeMessages, nudgeMinutesFrom, NUDGE_PROMPT, storedNudgeMinutes, storeNudgeMinutes } from './nudge';
 
 const memory = new Map<string, string>();
 globalThis.localStorage = {
@@ -40,4 +40,11 @@ test('숨은 지시는 user 차례로 붙고, 이미 user로 끝나면 합친다
   const history = [{ role: 'user' as const, text: 'Hi' }, { role: 'assistant' as const, text: 'Hello!' }];
   expect(nudgeMessages(history).at(-1)).toEqual({ role: 'user', text: NUDGE_PROMPT });
   expect(nudgeMessages(history.slice(0, 1))).toEqual([{ role: 'user', text: `Hi ${NUDGE_PROMPT}` }]);
+});
+
+test('대답이 없으면 정해진 횟수까지만 먼저 말을 건다', () => {
+  const start = 1_000_000;
+  const later = start + 10 ** 9;
+  expect(isNudgeDue(start, later, 1, MAX_UNANSWERED_NUDGES - 1)).toBe(true);
+  expect(isNudgeDue(start, later, 1, MAX_UNANSWERED_NUDGES)).toBe(false);
 });

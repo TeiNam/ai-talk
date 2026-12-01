@@ -152,6 +152,8 @@ const render = () => {
 
 // 마지막으로 대화에 무슨 일이 있었던 시각. 먼저 말 걸기 간격을 여기서부터 잰다.
 let lastActivityAt = Date.now();
+// 사용자의 대답 없이 연달아 먼저 말을 건 횟수. 사용자가 말하거나 대화를 새로 시작하면 0으로 돌아간다.
+let unansweredNudges = 0;
 
 const dispatch = (event: Event) => {
   state = reduce(state, event);
@@ -280,6 +282,8 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
   dropReply(); // 남아 있는 답변이 있으면 겹쳐 나오지 않게 먼저 치운다.
   hideHints();
   const turn = state.turn;
+  // 답하는 도중 연습 언어를 바꿔도 이 답변은 시작할 때의 언어로 말하고 기록한다.
+  const replyLanguage = language;
   const isCurrent = () => reply?.turn === turn;
   const failReply = (context: string, error: unknown) => {
     if (!isCurrent()) return;
@@ -303,7 +307,7 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
       reply = null;
       avatar?.setSpeaking(false);
       session?.listener.sendAgentText('', true);
-      record('assistant', language, state.assistantText);
+      record('assistant', replyLanguage, state.assistantText);
       dispatch({ type: 'playbackEnded', turn });
       scheduleHints();
     },
@@ -326,8 +330,8 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
     onAudioEnd: () => player.finish(),
     onError: message => failReply('음성 합성 실패', message),
   };
-  const speaker = audio ? startSpeaking(language, speakHandlers) : silentSpeaker(speakHandlers);
-  reply = { turn, language, player, speaker, timing: NO_TIMING };
+  const speaker = audio ? startSpeaking(replyLanguage, speakHandlers) : silentSpeaker(speakHandlers);
+  reply = { turn, language: replyLanguage, player, speaker, timing: NO_TIMING };
   speaker.catch((error: unknown) => failReply('음성 합성 연결 실패', error));
 
   // 답변 조각은 TTS 연결을 기다렸다가 순서대로 보낸다.
@@ -345,7 +349,7 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
   };
   // 답변 앞의 감정 태그([happy] 등)는 표정으로 바꾸고 자막·TTS에는 넣지 않는다. null이면 태그 판단이 끝났다.
   let head: string | null = '';
-  chatStream(language, characterName, messages, {
+  chatStream(replyLanguage, characterName, messages, {
     onDelta: text => {
       if (!isCurrent()) return;
       if (head === null) {
@@ -387,6 +391,7 @@ const onTurnEnd = (text: string) => {
   dispatch({ type: 'userTurnEnded', text });
   // 빈 턴은 리듀서가 무시한다. 턴이 올라갔을 때만 답변을 시작한다.
   if (state.turn === turnBefore) return;
+  unansweredNudges = 0;
   record('user', language, text);
   startReply(state.history, session?.audio ?? null);
 };
@@ -423,16 +428,25 @@ const nudge = async () => {
   // 오디오를 기다리는 사이 사용자가 말하기 시작했으면 건너뛴다.
   if (reply || !canNudge(state)) return;
   dispatch({ type: 'nudgeStarted' });
+  unansweredNudges += 1;
   startReply(nudgeMessages(state.history), audio);
 };
 
 setInterval(() => {
-  if (isNudgeDue(lastActivityAt, Date.now(), storedNudgeMinutes())) {
+  if (isNudgeDue(lastActivityAt, Date.now(), storedNudgeMinutes(), unansweredNudges)) {
     nudge().catch((error: unknown) => fail('먼저 말 걸기 실패', error));
   }
 }, NUDGE_CHECK_MS);
 
+// 시작은 한 번에 하나만 한다. 번호가 달라졌으면 그 시작은 취소된 것이다(중지, 창 닫기).
+let isStarting = false;
+let startRequest = 0;
+const cancelStart = () => {
+  startRequest += 1;
+};
+
 const stop = () => {
+  cancelStart();
   hideHints();
   if (reply) dispatch({ type: 'interrupted', spokenText: dropReply() });
   session?.listener.stop();
@@ -441,7 +455,18 @@ const stop = () => {
   dispatch({ type: 'stopped' });
 };
 
+/** 대화에 쓰지 않게 된 오디오를 닫는다. 시작도 못 한 오디오라 닫기 실패는 영향이 없다. */
+const closeUnused = (audio: AudioContext) => {
+  audio.close().catch(() => {});
+};
+
 const start = async () => {
+  // 시작하는 중에 또 누르면 듣기 연결이 둘 생기고 먼저 만든 쪽은 멈출 수 없게 된다.
+  if (isStarting) return;
+  isStarting = true;
+  startRequest += 1;
+  const request = startRequest;
+  unansweredNudges = 0;
   // 먼저 말을 거는 중이었으면 끊고 듣기로 넘어간다.
   if (reply) dispatch({ type: 'interrupted', spokenText: dropReply() });
   // 사용자 클릭 안에서 만들어야 소리가 난다.
@@ -457,13 +482,19 @@ const start = async () => {
         fail('음성 인식 실패', message);
       },
     });
+    if (request !== startRequest) {
+      // 연결을 기다리는 사이 중지하거나 창을 닫았다. 마이크를 바로 놓는다.
+      listener.stop();
+      closeUnused(audio);
+      return;
+    }
     session = { listener, audio };
     dispatch({ type: 'started' });
   } catch (error) {
-    audio.close().catch(() => {
-      // 시작도 못 한 오디오라 닫기 실패는 영향이 없다.
-    });
-    fail('대화 시작 실패', error);
+    closeUnused(audio);
+    if (request === startRequest) fail('대화 시작 실패', error);
+  } finally {
+    isStarting = false;
   }
 };
 
@@ -489,8 +520,14 @@ dom.language.addEventListener('click', () => openLanguageMenu(dom.language.getAt
 dom.languageMenu.addEventListener('click', event => {
   const picked = (event.target as Element).closest<HTMLButtonElement>('button')?.dataset.language;
   if (!isLanguage(picked)) return;
+  const isChanged = picked !== language;
   language = picked;
   localStorage.setItem(LANGUAGE_KEY, picked);
+  // 언어를 정해 두고 듣는 인식기(Grok)는 새 언어로 다시 연결한다.
+  if (isChanged && session?.listener.isLanguageBound) {
+    stop();
+    void start();
+  }
   showLanguage();
   applyRubyMode();
   applyTranslateMode();
@@ -508,7 +545,8 @@ document.addEventListener('pointerdown', event => {
 showLanguage();
 
 dom.toggle.addEventListener('click', () => {
-  if (session) stop();
+  // 시작하는 중에 누르면 그 시작을 취소한다.
+  if (session || isStarting) stop();
   else void start();
 });
 // 창은 처음에 항상 위로 뜬다(tauri.conf.json의 alwaysOnTop). 핀으로 켜고 끈다.
@@ -538,6 +576,7 @@ dom.newConversation.addEventListener('click', () => {
   if (reply) dispatch({ type: 'interrupted', spokenText: dropReply() });
   hideHints();
   translation = null;
+  unansweredNudges = 0;
   dispatch({ type: 'newConversation' });
   transcriptSession = sessionName(new Date());
   localStorage.setItem(CURRENT_SESSION_KEY, transcriptSession);
@@ -549,7 +588,8 @@ dom.settings.addEventListener('click', () => {
 });
 // X는 앱을 끄지 않고 대화 창만 숨긴다(Rust가 닫기를 숨기기로 바꾼다). 숨기기 전에 듣기를 멈춰 마이크를 끈다.
 dom.close.addEventListener('click', () => {
-  if (session) stop();
+  // 시작하는 중이어도 취소해서, 숨긴 창에서 마이크가 켜지지 않게 한다.
+  if (session || isStarting) stop();
   getCurrentWindow().close().catch((error: unknown) => reportError('창 닫기 실패', error));
 });
 
@@ -620,6 +660,7 @@ subscribe(DEVICES_CHANGED, () => {
 // 간격을 바꾸면 그때부터 다시 잰다.
 subscribe(NUDGE_CHANGED, () => {
   lastActivityAt = Date.now();
+  unansweredNudges = 0;
 });
 const showTheme = () => applyTheme(document.documentElement, storedTheme());
 subscribe(DIALOGUE_THEME_CHANGED, showTheme);

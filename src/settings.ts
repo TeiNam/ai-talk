@@ -341,6 +341,20 @@ const refreshKeys = async () => {
   showKeyStates();
 };
 
+// 저장은 한 번에 하나씩 하고, 늘 가장 최근 설정에 바뀐 부분만 덧붙인다.
+// 연달아 바꿔도 나중 저장이 앞의 변경을 되돌리지 않는다.
+let saveQueue: Promise<void> = Promise.resolve();
+const saveChange = (change: (current: Settings) => Settings): Promise<void> => {
+  const saved = saveQueue.then(async () => {
+    if (!settings) throw new Error('설정을 아직 불러오지 못했습니다');
+    await saveSettings(change(settings));
+    await load();
+  });
+  // 실패한 저장이 다음 저장까지 막지 않게 한다. 실패는 부른 쪽이 알린다.
+  saveQueue = saved.catch(() => {});
+  return saved;
+};
+
 // ── 대화 스타일 ──
 const showSpeechStyle = () => {
   if (!settings) return;
@@ -350,14 +364,10 @@ const showSpeechStyle = () => {
 
 const saveSpeechStyle = async () => {
   if (!settings) return;
-  const next: Settings = {
-    ...settings,
-    speechStyle: dom.speechStyle.value as SpeechStyle,
-    speakerGender: dom.speakerGender.value as SpeakerGender,
-  };
+  const speechStyle = dom.speechStyle.value as SpeechStyle;
+  const speakerGender = dom.speakerGender.value as SpeakerGender;
   try {
-    await saveSettings(next);
-    await load();
+    await saveChange(current => ({ ...current, speechStyle, speakerGender }));
     say('대화 스타일을 바꿨습니다. 다음 답변부터 적용됩니다.');
   } catch (error) {
     showSpeechStyle();
@@ -389,8 +399,7 @@ dom.voiceProvider.addEventListener('change', async () => {
   if (!settings) return;
   const voiceProvider = dom.voiceProvider.value as VoiceProvider;
   try {
-    await saveSettings({ ...settings, voiceProvider });
-    await load();
+    await saveChange(current => ({ ...current, voiceProvider }));
     await showVoice();
     say(`음성 프로바이더를 ${voiceProviderInfo(voiceProvider).label}(으)로 바꿨습니다.`);
   } catch (error) {
@@ -510,11 +519,13 @@ const refreshModels = async () => {
       url: dom.localUrl.value,
     });
     localStorage.setItem(MODEL_LIST_KEY + provider, JSON.stringify(options));
+    // 기다리는 사이 다른 프로바이더로 바꿨으면 그쪽 선택란을 이 목록으로 덮어쓰지 않는다.
+    if (dom.provider.value !== provider) return;
     // 고르던 값은 지키고, 아직 아무것도 없으면 맨 앞(가장 빠른) 모델을 고른다.
     showModels(provider, dom.model.value);
     say(options.length ? `모델 ${options.length}개를 불러왔습니다.` : '쓸 수 있는 모델이 없습니다.', !options.length);
   } catch (error) {
-    showModels(provider, dom.model.value);
+    if (dom.provider.value === provider) showModels(provider, dom.model.value);
     failed('모델 목록을 불러오지 못했습니다', error);
   } finally {
     dom.modelRefresh.disabled = false;
@@ -546,17 +557,20 @@ dom.modelSave.addEventListener('click', async () => {
   if (!settings) return;
   const provider = dom.provider.value as Provider;
   const { kind, label } = providerInfo(provider);
-  const next: Settings = {
-    ...settings,
-    provider,
-    models: { ...settings.models, [provider]: dom.model.value },
-    ...(kind === 'bedrock' ? { awsProfile: dom.awsProfile.value, awsRegion: dom.awsRegion.value } : {}),
-    ...(provider === 'ollama' ? { ollamaUrl: dom.localUrl.value } : {}),
-    ...(provider === 'lmstudio' ? { lmstudioUrl: dom.localUrl.value } : {}),
-  };
+  // 입력란의 값은 저장 순서를 기다리는 동안 바뀔 수 있으므로 지금 읽어 둔다.
+  const model = dom.model.value;
+  const awsProfile = dom.awsProfile.value;
+  const awsRegion = dom.awsRegion.value;
+  const localUrl = dom.localUrl.value;
   try {
-    await saveSettings(next);
-    await load();
+    await saveChange(current => ({
+      ...current,
+      provider,
+      models: { ...current.models, [provider]: model },
+      ...(kind === 'bedrock' ? { awsProfile, awsRegion } : {}),
+      ...(provider === 'ollama' ? { ollamaUrl: localUrl } : {}),
+      ...(provider === 'lmstudio' ? { lmstudioUrl: localUrl } : {}),
+    }));
     say(`저장했습니다. 지금 쓰는 프로바이더: ${label}`);
   } catch (error) {
     failed('설정을 저장하지 못했습니다', error);
@@ -672,8 +686,7 @@ dom.iconList.addEventListener('change', async event => {
   if (!settings) return;
   const appIcon = (event.target as HTMLInputElement).value as AppIcon;
   try {
-    await saveSettings({ ...settings, appIcon });
-    await load();
+    await saveChange(current => ({ ...current, appIcon }));
     say(`앱 아이콘을 ${appIcon === 'dark' ? '다크' : '라이트'}로 바꿨습니다.`);
   } catch (error) {
     showAppIcon();
@@ -745,8 +758,7 @@ const showPlace = () => {
 const savePlaceSettings = async (patch: Partial<Settings>, message: string) => {
   if (!settings) return;
   try {
-    await saveSettings({ ...settings, ...patch });
-    await load();
+    await saveChange(current => ({ ...current, ...patch }));
     say(message);
   } catch (error) {
     showPlace();

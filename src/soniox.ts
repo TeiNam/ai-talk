@@ -38,6 +38,8 @@ export type ListenHandlers = {
 };
 
 export type Listener = {
+  /** 연결할 때 언어를 정해 두는 인식기면 true. 연습 언어를 바꾸면 다시 연결해야 한다. */
+  isLanguageBound: boolean;
   stop(): void;
   /** 마린이 말하는 글자를 알려 준다. 스피커 소리가 사용자의 말로 인식되는 것을 줄인다. */
   sendAgentText(text: string, isEndOfTurn: boolean): void;
@@ -74,6 +76,7 @@ export async function startListening(terms: string[], handlers: ListenHandlers):
   recording.on('error', error => handlers.onError(errorMessage(error)));
 
   return {
+    isLanguageBound: false, // 세 언어를 모두 알아듣는다.
     stop: () => recording.cancel(),
     sendAgentText: (text, isEndOfTurn) => recording.sendAgentText(text, { end_of_segment: isEndOfTurn }),
   };

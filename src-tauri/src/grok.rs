@@ -5,8 +5,9 @@
 //! 서버가 보낸 JSON 문자열은 해석하지 않고 그대로 웹뷰로 넘긴다.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
@@ -37,38 +38,50 @@ const SESSION_HEADER: &str = "x-session";
 /// 연결이 끝나면 웹뷰에 보내는 가짜 이벤트. xAI 이벤트 이름과 겹치지 않는다.
 const CLOSED_EVENT: &str = "proxy.closed";
 
+/// 보내려고 쌓아 둘 수 있는 메시지 수. 마이크 조각(약 85ms)으로 20초쯤이다. 넘으면 새 조각을 버린다.
+const MAX_QUEUED_MESSAGES: usize = 256;
+
+/// 쓰기 작업으로 가는 통로와, 닫혔으니 쌓인 것을 버리라는 표시.
+struct Outbox {
+    sender: mpsc::Sender<Message>,
+    is_closed: Arc<AtomicBool>,
+}
+
 /// 열려 있는 연결. 보낼 메시지를 쓰기 작업으로 넘기는 통로만 들고 있다.
 #[derive(Default)]
 pub struct GrokSessions {
     next_id: AtomicU32,
-    senders: Mutex<HashMap<u32, mpsc::UnboundedSender<Message>>>,
+    senders: Mutex<HashMap<u32, Outbox>>,
 }
 
 impl GrokSessions {
-    fn insert(&self, sender: mpsc::UnboundedSender<Message>) -> Result<u32, String> {
+    fn insert(&self, sender: Outbox) -> Result<u32, String> {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         self.lock()?.insert(id, sender);
         Ok(id)
     }
 
     fn remove(&self, id: u32) {
-        if let Ok(mut senders) = self.lock() {
-            senders.remove(&id);
+        if let Ok(mut senders) = self.lock()
+            && let Some(outbox) = senders.remove(&id)
+        {
+            // 멈춘 뒤에는 쌓여 있던 마이크 소리를 보내지 않는다.
+            outbox.is_closed.store(true, Ordering::SeqCst);
         }
     }
 
     fn send(&self, id: u32, message: Message) -> Result<(), String> {
         let senders = self.lock()?;
-        let sender = senders.get(&id).ok_or("Grok 연결이 이미 닫혔습니다")?;
-        sender
-            .send(message)
-            .map_err(|_| "Grok 연결이 이미 닫혔습니다".to_string())
+        let outbox = senders.get(&id).ok_or("Grok 연결이 이미 닫혔습니다")?;
+        outbox.sender.try_send(message).map_err(|e| match e {
+            mpsc::error::TrySendError::Full(_) => {
+                "Grok으로 보낼 것이 너무 밀려 있습니다".to_string()
+            }
+            mpsc::error::TrySendError::Closed(_) => "Grok 연결이 이미 닫혔습니다".to_string(),
+        })
     }
 
-    fn lock(
-        &self,
-    ) -> Result<std::sync::MutexGuard<'_, HashMap<u32, mpsc::UnboundedSender<Message>>>, String>
-    {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, HashMap<u32, Outbox>>, String> {
         self.senders
             .lock()
             .map_err(|_| "Grok 연결 상태를 읽을 수 없습니다".to_string())
@@ -200,17 +213,25 @@ pub async fn grok_open(
         .map_err(|_| "xAI API 키 형식이 올바르지 않습니다")?;
     request.headers_mut().insert("Authorization", auth);
 
-    let (socket, _) = tokio_tungstenite::connect_async(request)
-        .await
-        .map_err(connect_error)?;
+    let (socket, _) = tokio::time::timeout(
+        crate::net::SOCKET_CONNECT_TIMEOUT,
+        tokio_tungstenite::connect_async(request),
+    )
+    .await
+    .map_err(|_| "Grok 연결 실패: 응답이 없습니다".to_string())?
+    .map_err(connect_error)?;
     let (mut write, mut read) = socket.split();
-    let (sender, mut outbox) = mpsc::unbounded_channel::<Message>();
-    let id = sessions.insert(sender)?;
+    let (sender, mut outbox) = mpsc::channel::<Message>(MAX_QUEUED_MESSAGES);
+    let is_closed = Arc::new(AtomicBool::new(false));
+    let id = sessions.insert(Outbox {
+        sender,
+        is_closed: is_closed.clone(),
+    })?;
 
     // 쓰기: 통로가 닫히면(grok_close) 소켓도 닫는다.
     tauri::async_runtime::spawn(async move {
         while let Some(message) = outbox.recv().await {
-            if write.send(message).await.is_err() {
+            if is_closed.load(Ordering::SeqCst) || write.send(message).await.is_err() {
                 break;
             }
         }

@@ -1,0 +1,55 @@
+# PR마다 테스트와 검사를 돌린다. 릴리스 워크플로는 새 버전을 낼 때만 돌기 때문에 따로 둔다.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+# 같은 PR에 새 커밋이 오면 앞의 실행은 멈춘다.
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # Rust 쪽이 macOS 전용 코드(AppKit)를 쓰므로 macOS에서 돌린다.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 타입 검사와 웹 빌드
+        run: npm run build
+
+      - name: 웹 테스트
+        run: npm test
+
+      - name: Rust 형식 검사
+        working-directory: src-tauri
+        run: cargo fmt --check
+
+      - name: Rust 린트
+        working-directory: src-tauri
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Rust 테스트
+        working-directory: src-tauri
+        run: cargo test --locked

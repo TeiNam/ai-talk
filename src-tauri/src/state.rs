@@ -72,7 +72,10 @@ impl AppState {
         }
         let text = serde_json::to_string_pretty(&settings)
             .map_err(|e| format!("설정을 저장하지 못했습니다: {e}"))?;
-        std::fs::write(&self.settings_path, text).map_err(failed)?;
+        // 쓰다가 꺼져도 예전 파일이 남도록 옆에 쓴 뒤 한 번에 바꿔 넣는다.
+        let temporary = self.settings_path.with_extension("json.tmp");
+        std::fs::write(&temporary, text).map_err(failed)?;
+        std::fs::rename(&temporary, &self.settings_path).map_err(failed)?;
         *self
             .settings
             .write()
@@ -166,6 +169,22 @@ mod tests {
         let reloaded = AppState::load(dir.clone(), |_| None).settings();
         assert_eq!(reloaded.provider, Provider::Ollama);
         assert_eq!(reloaded.model(), "llama");
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn saving_replaces_the_file_whole_and_leaves_no_temporary_file() {
+        let dir = temp_dir("atomic");
+        let state = AppState::load(dir.clone(), |_| None);
+        state.save_settings(state.settings()).unwrap();
+        state.save_settings(state.settings()).unwrap();
+        let names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, vec![SETTINGS_FILE.to_string()]);
+        let text = std::fs::read_to_string(dir.join(SETTINGS_FILE)).unwrap();
+        assert!(serde_json::from_str::<Settings>(&text).is_ok());
         std::fs::remove_dir_all(dir).unwrap();
     }
 

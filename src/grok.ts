@@ -134,6 +134,7 @@ export async function startListening(language: Language, terms: string[], handle
   processor.connect(context.destination); // 연결해 둬야 onaudioprocess가 불린다. 출력은 무음이다.
 
   return {
+    isLanguageBound: true,
     stop: () => {
       isStopped = true;
       processor.disconnect();

@@ -28,7 +28,7 @@ pub async fn soniox_temp_key(usage: String, state: State<'_, AppState>) -> Resul
     let api_key = state
         .secret(SONIOX_SECRET)
         .ok_or_else(|| "상단 메뉴의 설정에서 Soniox API 키를 입력하세요".to_string())?;
-    let response = reqwest::Client::new()
+    let response = crate::net::client()
         .post(TEMP_KEY_URL)
         .bearer_auth(&api_key)
         .json(

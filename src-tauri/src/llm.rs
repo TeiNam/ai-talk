@@ -1,13 +1,7 @@
-use std::time::Duration;
-
 use serde_json::{Value, json};
 use tauri::ipc::Channel;
 
 use crate::chat::{ChatEvent, ChatMessage};
-
-const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-/// 응답 조각이 이만큼 안 오면 멈춘 것으로 본다.
-const READ_TIMEOUT: Duration = Duration::from_secs(30);
 
 /// 서버가 보낸 오류 문구는 화면에 나가므로 이 길이로 자른다.
 const MAX_ERROR_CHARS: usize = 200;
@@ -78,11 +72,7 @@ pub async fn stream_reply(
     messages: &[ChatMessage],
     on_event: &Channel<ChatEvent>,
 ) -> Result<(), String> {
-    let client = reqwest::Client::builder()
-        .connect_timeout(CONNECT_TIMEOUT)
-        .read_timeout(READ_TIMEOUT)
-        .build()
-        .map_err(|e| format!("답변 요청을 준비하지 못했습니다: {e}"))?;
+    let client = crate::net::client();
     let request = client
         .post(chat_url(base_url))
         .json(&request_body(model, system, messages)?);
@@ -103,6 +93,8 @@ pub async fn stream_reply(
     }
     // 조각이 글자 중간에서 잘릴 수 있어 줄 단위로 모은 뒤에 문자열로 바꾼다.
     let mut pending: Vec<u8> = Vec::new();
+    // 서버가 답을 끝냈다고 알렸는지([DONE] 또는 finish_reason). 알리지 않고 끊기면 잘린 답이다.
+    let mut is_finished = false;
     while let Some(chunk) = response
         .chunk()
         .await
@@ -111,28 +103,40 @@ pub async fn stream_reply(
         pending.extend_from_slice(&chunk);
         while let Some(end) = pending.iter().position(|byte| *byte == b'\n') {
             let line: Vec<u8> = pending.drain(..=end).collect();
-            if handle_line(&line, on_event)? {
-                return Ok(());
-            }
+            is_finished |= handle_line(&line, on_event)?;
         }
     }
     // 마지막 줄이 줄바꿈 없이 끝나는 서버도 있다.
-    handle_line(&pending, on_event).map(|_| ())
+    is_finished |= handle_line(&pending, on_event)?;
+    if is_finished {
+        Ok(())
+    } else {
+        Err("답변이 중간에 끊겼습니다".to_string())
+    }
 }
 
-/// 한 줄을 처리한다. 스트림이 끝났으면 true.
+/// 한 줄을 처리한다. 이 줄이 답의 끝을 알리면 true.
 fn handle_line(line: &[u8], on_event: &Channel<ChatEvent>) -> Result<bool, String> {
-    match parse_sse_line(&String::from_utf8_lossy(line)) {
+    let line = String::from_utf8_lossy(line);
+    match parse_sse_line(&line) {
         SseLine::Delta(text) => {
             on_event
                 .send(ChatEvent::Delta { text })
                 .map_err(|e| e.to_string())?;
-            Ok(false)
+            Ok(has_finish_reason(&line))
         }
         SseLine::Error(message) => Err(format!("답변 생성 실패: {message}")),
         SseLine::Done => Ok(true),
-        SseLine::Skip => Ok(false),
+        SseLine::Skip => Ok(has_finish_reason(&line)),
     }
+}
+
+/// 마지막 조각에는 finish_reason이 온다. [DONE]을 보내지 않는 서버를 위해 이것도 끝으로 본다.
+fn has_finish_reason(line: &str) -> bool {
+    line.trim()
+        .strip_prefix("data:")
+        .and_then(|data| serde_json::from_str::<Value>(data.trim()).ok())
+        .is_some_and(|event| event["choices"][0]["finish_reason"].is_string())
 }
 
 #[cfg(test)]
@@ -283,10 +287,33 @@ mod tests {
 
     #[test]
     fn a_last_line_without_a_newline_is_still_delivered() {
-        let chunks = vec![b"data: {\"choices\":[{\"delta\":{\"content\":\"tail\"}}]}".to_vec()];
+        let chunks = vec![
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"tail\"}}]}\n\ndata: [DONE]".to_vec(),
+        ];
         let (result, deltas) = collect_reply(&serve_once(chunks));
         assert_eq!(result, Ok(()));
         assert_eq!(deltas, vec![r#"{"type":"delta","text":"tail"}"#]);
+    }
+
+    #[test]
+    fn a_finish_reason_ends_the_reply_even_without_the_done_marker() {
+        let chunks = vec![
+            b"data: {\"choices\":[{\"delta\":{\"content\":\"hi\"},\"finish_reason\":null}]}\n\n"
+                .to_vec(),
+            b"data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}]}\n\n".to_vec(),
+        ];
+        let (result, deltas) = collect_reply(&serve_once(chunks));
+        assert_eq!(result, Ok(()));
+        assert_eq!(deltas, vec![r#"{"type":"delta","text":"hi"}"#]);
+    }
+
+    #[test]
+    fn a_stream_cut_off_mid_reply_is_an_error() {
+        let chunks =
+            vec![b"data: {\"choices\":[{\"delta\":{\"content\":\"half a sent\"}}]}\n\n".to_vec()];
+        let (result, deltas) = collect_reply(&serve_once(chunks));
+        assert_eq!(result, Err("답변이 중간에 끊겼습니다".to_string()));
+        assert_eq!(deltas.len(), 1);
     }
 
     #[test]

@@ -111,13 +111,18 @@ const select = async (session: string) => {
   selected = session;
   resetDelete();
   try {
-    [lines] = await Promise.all([readConversation(session), showList()]);
-    if (selected !== session) return; // 그사이 다른 대화를 골랐다.
+    const [read] = await Promise.all([readConversation(session), showList()]);
+    if (selected !== session) return; // 그사이 다른 대화를 골랐다. 늦게 온 내용으로 덮어쓰지 않는다.
+    lines = read;
     dom.placeholder.hidden = true;
     dom.conversation.hidden = false;
     dom.title.textContent = sessionLabel(session);
     showMessages();
-    if (reviewing !== session) showReview(await readReview(session));
+    if (reviewing !== session) {
+      const saved = await readReview(session);
+      if (selected !== session) return;
+      showReview(saved);
+    }
     say('');
   } catch (error) {
     failed('대화를 읽지 못했습니다', error);
