@@ -139,7 +139,8 @@ const render = () => {
   showReply(replyText, visibleReply(replyText, state.phase, reply?.timing ?? NO_TIMING, reply?.player.playedSeconds() ?? 0).length);
   const translated = translation?.source === replyText ? translation.text : '';
   if (dom.translation.textContent !== translated) dom.translation.textContent = translated;
-  dom.status.textContent = state.error ?? STATUS_TEXT[state.phase];
+  const isWaitingForServer = isConnecting && state.phase === 'listening';
+  dom.status.textContent = state.error ?? (isWaitingForServer ? '연결 중…' : STATUS_TEXT[state.phase]);
   dom.status.classList.toggle('error', state.error !== null);
   const isTalking = state.phase !== 'idle';
   const toggleLabel = isTalking ? '대화 중지' : '대화 시작';
@@ -438,6 +439,9 @@ setInterval(() => {
   }
 }, NUDGE_CHECK_MS);
 
+// 인식 서버에 연결되기 전이면 true. 이때는 "듣는 중" 대신 "연결 중"으로 보인다.
+let isConnecting = false;
+
 // 시작은 한 번에 하나만 한다. 번호가 달라졌으면 그 시작은 취소된 것이다(중지, 창 닫기).
 let isStarting = false;
 let startRequest = 0;
@@ -447,6 +451,7 @@ const cancelStart = () => {
 
 const stop = () => {
   cancelStart();
+  isConnecting = false;
   hideHints();
   if (reply) dispatch({ type: 'interrupted', spokenText: dropReply() });
   session?.listener.stop();
@@ -473,7 +478,12 @@ const start = async () => {
   const audio = new AudioContext({ sampleRate: SAMPLE_RATE });
   useOutput(audio);
   try {
+    isConnecting = true;
     const listener = await startListening(language, characterName, {
+      onConnected: () => {
+        isConnecting = false;
+        render();
+      },
       onPartial,
       onTurnEnd,
       onError: message => {

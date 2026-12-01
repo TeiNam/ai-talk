@@ -100,6 +100,7 @@ export async function startListening(language: Language, terms: string[], handle
     if (!event || isStopped) return;
     if (event.type === 'transcript.created') {
       isReady = true; // 서버가 준비되기 전에 보낸 소리는 버려진다.
+      handlers.onConnected();
     } else if (event.type === 'transcript.partial') {
       const folded = foldGrokTranscript(transcript, event, joiner);
       transcript = folded.state;
