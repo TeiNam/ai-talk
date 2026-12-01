@@ -6,7 +6,7 @@ use semver::Version;
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
 
-const REPOSITORY: &str = "TeiNam/talk-with-ai";
+const REPOSITORY: &str = "TeiNam/ai-talk";
 const CHECK_TIMEOUT: Duration = Duration::from_secs(8);
 /// GitHub API는 User-Agent를 요구한다. 사용자 정보는 넣지 않는다.
 const USER_AGENT: &str = "talk-with-ai-update-check";
