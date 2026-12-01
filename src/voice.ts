@@ -16,6 +16,15 @@ const voiceFor = async (provider: VoiceProvider): Promise<string> => {
   return registered?.id ?? voiceProviderInfo(provider).defaultVoice;
 };
 
+/**
+ * 대화를 빨리 시작할 수 있게 미리 준비한다. Soniox는 임시 키를 받아 둔다(Grok은 미리 받을 키가 없다).
+ * isFresh면 받아 둔 키를 버리고 새로 받는다(설정이 바뀌었을 때).
+ */
+export async function warmVoice(isFresh = false): Promise<void> {
+  if (isFresh) soniox.forgetKeys();
+  if ((await voiceProvider()) === 'soniox') soniox.warmKeys();
+}
+
 /** name은 캐릭터 이름이다. 사용자가 부를 때 다른 말로 받아 적지 않도록 인식에 알려 준다. */
 export async function startListening(language: Language, name: string, handlers: ListenHandlers): Promise<Listener> {
   const terms = [name];

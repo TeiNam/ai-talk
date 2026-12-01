@@ -1,5 +1,5 @@
 import { MicrophoneSource, SonioxClient } from '@soniox/client';
-import { errorMessage, tempKey } from './backend';
+import { errorMessage, tempKey, type KeyUsage } from './backend';
 import { micConstraints, storedInputId } from './devices';
 import type { Language } from './conversation';
 import { SAMPLE_RATE } from './player';
@@ -18,6 +18,37 @@ export const STT_OPTIONS = {
   enable_agent_text_input: true,
   auto_reconnect: true,
 } as const;
+
+/** 임시 키는 300초 동안 쓸 수 있다. 연결에 걸리는 시간을 남기고 이만큼만 다시 쓴다. */
+export const KEY_FRESH_MS = 240_000;
+export const isKeyFresh = (fetchedAt: number, now: number): boolean => now - fetchedAt < KEY_FRESH_MS;
+
+// 받아 둔 임시 키. 앱을 켤 때 미리 받아 두면 대화를 시작하거나 답할 때 키를 기다리지 않는다.
+const keys = new Map<KeyUsage, { key: Promise<string>; fetchedAt: number }>();
+
+/** 받아 둔 키가 아직 쓸 만하면 그것을, 아니면 새로 받아서 준다. */
+function cachedKey(usage: KeyUsage): Promise<string> {
+  const cached = keys.get(usage);
+  if (cached && isKeyFresh(cached.fetchedAt, Date.now())) return cached.key;
+  const entry = { key: tempKey(usage), fetchedAt: Date.now() };
+  keys.set(usage, entry);
+  entry.key.catch(() => {
+    // 받지 못한 키는 기억하지 않는다. 실패는 키를 쓰는 쪽이 같은 약속에서 받아 알린다.
+    if (keys.get(usage) === entry) keys.delete(usage);
+  });
+  return entry.key;
+}
+
+/** 듣기·말하기용 키를 미리 받아 둔다. 이미 쓸 만한 키가 있으면 아무것도 하지 않는다. */
+export function warmKeys(): void {
+  cachedKey('transcribe_websocket').catch(() => {});
+  cachedKey('tts_rt').catch(() => {});
+}
+
+/** 받아 둔 키를 버린다. 설정에서 API 키를 바꿨을 때 예전 키로 만든 임시 키를 쓰지 않게 한다. */
+export function forgetKeys(): void {
+  keys.clear();
+}
 
 export type SttToken = { text: string; is_final: boolean };
 export type FoldedTokens = { finalText: string; partial: string; ended: boolean };
@@ -49,19 +80,7 @@ export type Listener = {
 
 /** terms는 잘 알아들어야 할 낱말(캐릭터 이름 등)이다. 인식이 그 표기 쪽으로 기운다. */
 export async function startListening(terms: string[], handlers: ListenHandlers): Promise<Listener> {
-  // 임시 키는 누르자마자 받기 시작한다. SDK는 마이크를 연 뒤에야 키를 찾으므로, 미리 받아 두면 그만큼 빨리 연결된다.
-  // 다시 연결할 때는 새 키를 받는다.
-  let earlyKey: Promise<string> | null = tempKey('transcribe_websocket');
-  earlyKey.catch(() => {
-    // 실패는 SDK가 키를 찾을 때 같은 약속에서 받아 error 이벤트로 알린다.
-  });
-  const client = new SonioxClient({
-    api_key: () => {
-      const key = earlyKey ?? tempKey('transcribe_websocket');
-      earlyKey = null;
-      return key;
-    },
-  });
+  const client = new SonioxClient({ api_key: () => cachedKey('transcribe_websocket') });
   // 이번 사용자 턴에서 확정된 텍스트. 턴이 끝나면 비운다.
   let finalText = '';
 
@@ -116,7 +135,7 @@ export type Speaker = {
 export async function startSpeaking(
   language: Language, voice: string, speed: number, handlers: SpeakHandlers,
 ): Promise<Speaker> {
-  const client = new SonioxClient({ api_key: () => tempKey('tts_rt') });
+  const client = new SonioxClient({ api_key: () => cachedKey('tts_rt') });
   const stream = await client.realtime.tts({
     model: TTS_MODEL,
     voice,
