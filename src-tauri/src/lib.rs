@@ -118,6 +118,20 @@ fn report_error(message: String) {
     eprintln!("[webview] {message}");
 }
 
+/// macOS 시스템 설정의 개인정보 보호 및 보안 › 마이크 화면.
+const MICROPHONE_PRIVACY_URL: &str =
+    "x-apple.systempreferences:com.apple.preference.security?Privacy_Microphone";
+
+/// 시스템 설정의 마이크 권한 화면을 연다. 주소는 고정이고 웹뷰에서 받지 않는다.
+#[tauri::command]
+fn open_microphone_settings() -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg(MICROPHONE_PRIVACY_URL)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("시스템 설정을 열지 못했습니다: {e}"))
+}
+
 /// 대화 창의 설정 버튼. 메뉴의 "설정…"과 같은 창을 연다.
 #[tauri::command]
 fn show_settings(app: AppHandle) {
@@ -283,6 +297,7 @@ pub fn run() {
             set_secret,
             report_error,
             show_settings,
+            open_microphone_settings,
             soniox::soniox_temp_key,
             grok::grok_open,
             grok::grok_send_text,

@@ -18,7 +18,7 @@ import {
   removeCharacter, selectCharacter, selectedCharacterId, setCharacterVoice,
 } from './avatar-store';
 import {
-  checkUpdate, createVoice, errorMessage, getSettings, openReleasePage, listModels, reportError, saveSettings, searchPlaces, setSecret,
+  checkUpdate, createVoice, errorMessage, getSettings, openMicrophoneSettings, openReleasePage, listModels, reportError, saveSettings, searchPlaces, setSecret,
   type ModelOption,
 } from './backend';
 import {
@@ -96,6 +96,7 @@ const dom = {
   outputFields: element<HTMLDivElement>('output-fields'),
   outputHint: element<HTMLParagraphElement>('output-hint'),
   devicesRefresh: element<HTMLButtonElement>('devices-refresh'),
+  micPrivacy: element<HTMLButtonElement>('mic-privacy'),
   devicePermission: element<HTMLParagraphElement>('device-permission'),
   nudgeHours: element<HTMLInputElement>('nudge-hours'),
   nudgeMinutes: element<HTMLInputElement>('nudge-minutes'),
@@ -668,6 +669,9 @@ dom.audioOutput.addEventListener('change', () => {
 });
 dom.devicesRefresh.addEventListener('click', () => {
   showDevices().then(() => say('기기 목록을 새로 읽었습니다.'), (error: unknown) => failed('기기 목록을 읽지 못했습니다', error));
+});
+dom.micPrivacy.addEventListener('click', () => {
+  openMicrophoneSettings().catch((error: unknown) => failed('시스템 설정을 열지 못했습니다', error));
 });
 // 기기를 꽂거나 빼면 목록을 다시 읽는다.
 navigator.mediaDevices?.addEventListener('devicechange', () => {
