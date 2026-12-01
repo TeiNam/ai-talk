@@ -24,7 +24,7 @@
       }
     ],
     "security": {
-      "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost wss://stt-rt.soniox.com wss://tts-rt.soniox.com; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:"
+      "csp": "default-src 'self'; connect-src 'self' blob: ipc: http://ipc.localhost wss://stt-rt.soniox.com wss://tts-rt.soniox.com; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; worker-src 'self' blob:"
     },
     "macOSPrivateApi": true
   },
