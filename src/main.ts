@@ -545,8 +545,9 @@ document.addEventListener('pointerdown', event => {
 showLanguage();
 
 dom.toggle.addEventListener('click', () => {
-  // 시작하는 중에 누르면 그 시작을 취소한다.
-  if (session || isStarting) stop();
+  // 시작하는 중의 누름은 무시한다. 두 번 눌러도 한 번만 시작한다.
+  if (isStarting) return;
+  if (session) stop();
   else void start();
 });
 // 창은 처음에 항상 위로 뜬다(tauri.conf.json의 alwaysOnTop). 핀으로 켜고 끈다.
