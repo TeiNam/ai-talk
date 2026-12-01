@@ -1,6 +1,6 @@
 [package]
 name = "talk-with-ai"
-version = "0.2.0"
+version = "0.2.1"
 description = "Voice conversation practice with a mesh avatar"
 edition = "2024"
 
