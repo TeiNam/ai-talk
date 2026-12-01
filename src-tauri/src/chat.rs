@@ -7,6 +7,7 @@ use tauri::State;
 use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
+use crate::bedrock::Thinking;
 use crate::prompt::{Clock, system_prompt, validate_name};
 use crate::settings::Settings;
 use crate::state::AppState;
@@ -124,7 +125,10 @@ pub async fn chat_stream(
         &chat,
         system,
         messages,
-        bedrock::CHAT_MAX_TOKENS,
+        ReplyLimits {
+            max_tokens: bedrock::CHAT_MAX_TOKENS,
+            thinking: Thinking::Auto,
+        },
         on_event,
     )
     .await?;
@@ -137,6 +141,13 @@ pub async fn chat_stream(
     Ok(())
 }
 
+/// 답의 길이 한도와 생각 여부. Bedrock에만 적용된다(OpenAI 호환 쪽은 프로바이더 기본값을 쓴다).
+#[derive(Clone, Copy)]
+struct ReplyLimits {
+    max_tokens: i32,
+    thinking: Thinking,
+}
+
 /// 고른 프로바이더로 답변 스트림을 연다. 조각은 on_event로 가고, 끝나면 Done이나 Error가 온다.
 async fn spawn_reply(
     settings: &Settings,
@@ -144,7 +155,7 @@ async fn spawn_reply(
     chat: &ChatState,
     system: String,
     messages: Vec<ChatMessage>,
-    max_tokens: i32,
+    limits: ReplyLimits,
     on_event: Channel<ChatEvent>,
 ) -> Result<JoinHandle<()>, String> {
     let model = settings.model().to_string();
@@ -153,9 +164,16 @@ async fn spawn_reply(
             let history = bedrock::to_bedrock_messages(&messages)?;
             let client = chat.bedrock_client(settings).await;
             tauri::async_runtime::spawn(async move {
-                let result =
-                    bedrock::stream_reply(client, model, system, history, max_tokens, &on_event)
-                        .await;
+                let result = bedrock::stream_reply(
+                    client,
+                    model,
+                    system,
+                    history,
+                    limits.max_tokens,
+                    limits.thinking,
+                    &on_event,
+                )
+                .await;
                 finish(result, &on_event);
             })
         }
@@ -222,11 +240,21 @@ impl AssistKind {
         }
     }
 
+    /// 번역과 힌트는 빨리 나와야 하고 형식이 정해져 있어 생각을 끈다. 평가는 문법을 따져야 하므로 생각하게 둔다.
+    fn thinking(self) -> Thinking {
+        match self {
+            AssistKind::Translate | AssistKind::Hints => Thinking::Off,
+            AssistKind::Review => Thinking::Auto,
+        }
+    }
+
     /// Bedrock의 최대 출력 토큰. 평가는 목록과 설명이 길다.
     fn max_tokens(self) -> i32 {
         match self {
-            AssistKind::Translate | AssistKind::Hints => bedrock::CHAT_MAX_TOKENS,
-            AssistKind::Review => 2500,
+            // 힌트 세 줄에 뜻까지 붙으면 일본어·한국어는 200토큰 가까이 쓴다. 넉넉히 준다.
+            AssistKind::Translate | AssistKind::Hints => 500,
+            // 평가는 생각한 뒤에 쓰므로 생각 몫까지 넉넉히 준다.
+            AssistKind::Review => 5000,
         }
     }
 }
@@ -261,7 +289,10 @@ pub async fn assist_stream(
         &chat,
         system,
         messages,
-        kind.max_tokens(),
+        ReplyLimits {
+            max_tokens: kind.max_tokens(),
+            thinking: kind.thinking(),
+        },
         on_event,
     )
     .await?;
@@ -286,6 +317,20 @@ mod tests {
         let second = chat.begin_request();
         assert!(!chat.is_latest(first));
         assert!(chat.is_latest(second));
+    }
+
+    #[test]
+    fn only_quick_helpers_skip_thinking() {
+        assert_eq!(AssistKind::Translate.thinking(), Thinking::Off);
+        assert_eq!(AssistKind::Hints.thinking(), Thinking::Off);
+        assert_eq!(AssistKind::Review.thinking(), Thinking::Auto);
+    }
+
+    #[test]
+    fn replies_that_may_think_get_room_for_the_thinking() {
+        // 생각이 출력 한도를 같이 쓰므로, 생각할 수 있는 요청은 넉넉해야 답이 잘리지 않는다.
+        const { assert!(bedrock::CHAT_MAX_TOKENS >= 1000) };
+        assert!(AssistKind::Review.max_tokens() >= 4000);
     }
 
     #[test]

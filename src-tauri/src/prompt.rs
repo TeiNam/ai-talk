@@ -161,11 +161,8 @@ pub fn assist_prompt(
 ) -> Option<String> {
     let from = language_name(language)?;
     let to = language_name(target)?;
-    let register = match style {
-        SpeechStyle::Casual => "casual, friendly",
-        SpeechStyle::Standard => "standard polite",
-        SpeechStyle::Business => "polite business",
-    };
+    // 힌트는 대화와 같은 말투 지시를 받는다. 학습자가 캐릭터에게 그 말투로 말하는 연습을 하기 때문이다.
+    let (_, register) = style_lines(style);
     Some(match kind {
         AssistKind::Translate => format!(
             "Translate the user's {from} text into natural {to} that keeps its meaning and tone.\n\
@@ -174,9 +171,11 @@ pub fn assist_prompt(
         ),
         AssistKind::Hints => format!(
             "The user's message is what a conversation partner just said to a learner practicing spoken {from}.\n\
-             Suggest three short replies the learner could say back in {from}, in a {register} register: \
+             Suggest three short replies the learner could say back in {from}: \
              one positive, one negative, and one neutral.\n\
+             - Register for all three replies, exactly as the learner should speak: {register}\n\
              - Keep each reply under 15 words and easy to say aloud.\n\
+             - Write each meaning in natural {to} in the matching register.\n\
              - Output exactly three lines and nothing else, in this format:\n\
              positive|<reply in {from}>|<meaning in {to}>\n\
              negative|<reply in {from}>|<meaning in {to}>\n\
@@ -254,7 +253,14 @@ mod tests {
         assert!(translate.contains("Japanese text into natural Korean"));
         let hints = assist_prompt(AssistKind::Hints, "en", "ko", SpeechStyle::Business).unwrap();
         assert!(hints.contains("positive|<reply in English>|<meaning in Korean>"));
-        assert!(hints.contains("polite business"));
+        // 힌트도 대화와 같은 말투 지시를 받는다.
+        assert!(hints.contains("polite business register"));
+        assert!(hints.contains("敬語"));
+        let casual = assist_prompt(AssistKind::Hints, "ja", "ko", SpeechStyle::Casual).unwrap();
+        assert!(casual.contains("タメ口"));
+        assert!(casual.contains("반말"));
+        let standard = assist_prompt(AssistKind::Hints, "ja", "ko", SpeechStyle::Standard).unwrap();
+        assert!(standard.contains("です・ます"));
         assert!(assist_prompt(AssistKind::Hints, "fr", "ko", SpeechStyle::Casual).is_none());
         let review = assist_prompt(AssistKind::Review, "en", "ko", SpeechStyle::Casual).unwrap();
         assert!(review.contains("supportive English tutor"));
