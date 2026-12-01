@@ -40,7 +40,7 @@
 
 ## 설치
 
-1. [Releases](../../releases)에서 최신 `A.I Talk!_<버전>_universal.dmg`를 받습니다(Apple Silicon·Intel 공용).
+1. [Releases](../../releases)에서 최신 `A.I Talk!_<버전>_aarch64.dmg`를 받습니다(Apple Silicon 전용, Intel 맥은 지원하지 않습니다).
 2. 열어서 `A.I Talk!`을 응용 프로그램 폴더로 옮깁니다.
 3. 서명·공증하지 않은 앱이라 처음 열 때 macOS가 막습니다. 터미널에서 한 번 실행하세요.
 
