@@ -1,0 +1,88 @@
+# main에 머지되면 macOS 앱을 빌드해 GitHub Release로 올린다.
+# 릴리스는 버전(src-tauri/tauri.conf.json의 version)마다 한 번이다. 이미 있는 버전이면 건너뛴다.
+name: Release macOS app
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 같은 릴리스를 두 번 만들지 않도록 한 번에 하나씩 돈다.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      is-new: ${{ steps.read.outputs.is-new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        name: 버전과 기존 릴리스 확인
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "is-new=false" >> "$GITHUB_OUTPUT"
+            echo "v$version 릴리스가 이미 있어 건너뜁니다. 새로 내려면 버전을 올리세요."
+          else
+            echo "is-new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  release:
+    needs: version
+    if: needs.version.outputs.is-new == 'true'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+          cache: npm
+
+      # Apple Silicon과 Intel 맥 모두에서 도는 유니버설 앱을 만든다.
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 웹 테스트
+        run: npm test
+
+      - name: Rust 테스트
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: 빌드하고 릴리스 올리기
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tagName: v__VERSION__
+          releaseName: A.I Talk! v__VERSION__
+          releaseBody: |
+            macOS용 A.I Talk! v__VERSION__ 입니다(Apple Silicon·Intel 유니버설).
+
+            서명·공증하지 않은 앱이라 처음 열 때 macOS가 막을 수 있습니다.
+            응용 프로그램 폴더로 옮긴 뒤 터미널에서 아래를 한 번 실행하세요.
+
+                xattr -dr com.apple.quarantine "/Applications/A.I Talk!.app"
+          releaseDraft: false
+          prerelease: false
+          generateReleaseNotes: true
+          args: --target universal-apple-darwin

@@ -1,3 +1,4 @@
+import { getVersion } from '@tauri-apps/api/app';
 import { emit, listen } from '@tauri-apps/api/event';
 import {
   applyTheme, DEFAULT_LAYOUT, DIALOGUE_LAYOUT_CHANGED, DIALOGUE_THEME_CHANGED, LAYOUT_RANGES, storedLayout,
@@ -17,20 +18,20 @@ import {
   removeCharacter, selectCharacter, selectedCharacterId, setCharacterVoice,
 } from './avatar-store';
 import {
-  createVoice, errorMessage, getSettings, listModels, reportError, saveSettings, searchPlaces, setSecret,
+  checkUpdate, createVoice, errorMessage, getSettings, openReleasePage, listModels, reportError, saveSettings, searchPlaces, setSecret,
   type ModelOption,
 } from './backend';
 import {
-  CHARACTER_CHANGED, DEFAULT_AVATAR_URL, DEFAULT_CHARACTER_NAME, describeAvatar, NAME_CHANGED, storedName, storeName,
+  CHARACTER_CHANGED, DEFAULT_CHARACTER_NAME, defaultCharacter, describeAvatar, NAME_CHANGED, storedName, storeName,
 } from './character';
 import { cleanName } from './format';
 import {
   providerInfo, PROVIDERS, SPEAKER_GENDERS, SPEECH_STYLES, VOICE_PROVIDERS, voiceProviderInfo, type Provider,
-  type Place, type Settings, type SpeakerGender, type SpeechStyle, type VoiceProvider,
+  type AppIcon, type Place, type Settings, type SpeakerGender, type SpeechStyle, type VoiceProvider,
 } from './providers';
 import { clipDurationProblem, clipFileProblem, clipUploadName } from './voice-clip';
 
-const TABS = ['character', 'voice', 'model', 'display'] as const;
+const TABS = ['character', 'voice', 'model', 'display', 'about'] as const;
 /** 기본 캐릭터 카드의 라디오 값. 등록한 캐릭터는 UUID를 쓴다. */
 const DEFAULT_CARD = DEFAULT_CHARACTER_ID;
 
@@ -63,6 +64,11 @@ const dom = {
   voiceLimits: element<HTMLParagraphElement>('voice-limits'),
   voiceConsent: element<HTMLInputElement>('voice-consent'),
   themeList: element<HTMLDivElement>('theme-list'),
+  iconList: element<HTMLDivElement>('icon-list'),
+  aboutVersion: element<HTMLParagraphElement>('about-version'),
+  updateState: element<HTMLParagraphElement>('update-state'),
+  updateCheck: element<HTMLButtonElement>('update-check'),
+  updateOpen: element<HTMLButtonElement>('update-open'),
   layoutFont: element<HTMLInputElement>('layout-font'),
   layoutFontValue: element<HTMLOutputElement>('layout-font-value'),
   layoutWidth: element<HTMLInputElement>('layout-width'),
@@ -145,9 +151,8 @@ const tellWidget = (event: string) =>
   emit(event).catch((error: unknown) => failed('대화 창에 알리지 못했습니다', error));
 
 // 기본 캐릭터의 미리보기는 창을 열 때 한 번만 읽는다.
-const defaultThumbnail: Promise<Blob | null> = fetch(DEFAULT_AVATAR_URL)
-  .then(response => response.blob())
-  .then(describeAvatar)
+const defaultThumbnail: Promise<Blob | null> = defaultCharacter()
+  .then(character => describeAvatar(character.file))
   .then(info => info.thumbnail)
   .catch((error: unknown) => {
     reportError('기본 캐릭터 미리보기를 읽지 못했습니다', error);
@@ -188,13 +193,14 @@ const cardElement = (card: Card, isSelected: boolean): HTMLElement => {
 
 /** 등록된 캐릭터 목록을 그리고, 고른 캐릭터의 원래 이름을 돌려준다. */
 const renderCharacters = async (): Promise<string> => {
-  const [characters, selected, thumbnail] = await Promise.all([
+  const [characters, selected, thumbnail, defaultName] = await Promise.all([
     listCharacters(), selectedCharacterId(), defaultThumbnail,
+    defaultCharacter().then(character => character.name, () => DEFAULT_CHARACTER_NAME),
   ]);
   thumbnailUrls.forEach(url => URL.revokeObjectURL(url));
   thumbnailUrls = [];
   const cards: Card[] = [
-    { id: DEFAULT_CARD, name: DEFAULT_CHARACTER_NAME, thumbnail, isRemovable: false },
+    { id: DEFAULT_CARD, name: defaultName, thumbnail, isRemovable: false },
     ...characters.map(({ id, name, thumbnail: picture }) => ({ id, name, thumbnail: picture, isRemovable: true })),
   ];
   const selectedCard = selected ?? DEFAULT_CARD;
@@ -654,6 +660,27 @@ navigator.mediaDevices?.addEventListener('devicechange', () => {
   showDevices().catch((error: unknown) => reportError('기기 목록을 다시 읽지 못했습니다', error));
 });
 
+// ── 앱 아이콘 ── 저장하면 Rust가 Dock과 메뉴 막대 아이콘을 바로 바꾼다.
+const showAppIcon = () => {
+  const icon = settings?.appIcon ?? 'light';
+  dom.iconList.querySelectorAll<HTMLInputElement>('input').forEach(radio => {
+    radio.checked = radio.value === icon;
+  });
+};
+
+dom.iconList.addEventListener('change', async event => {
+  if (!settings) return;
+  const appIcon = (event.target as HTMLInputElement).value as AppIcon;
+  try {
+    await saveSettings({ ...settings, appIcon });
+    await load();
+    say(`앱 아이콘을 ${appIcon === 'dark' ? '다크' : '라이트'}로 바꿨습니다.`);
+  } catch (error) {
+    showAppIcon();
+    failed('앱 아이콘을 바꾸지 못했습니다', error);
+  }
+});
+
 // ── 대화 상자 크기와 글자 ──
 const layoutSliders: [keyof DialogueLayout, HTMLInputElement, HTMLOutputElement, (value: number) => string][] = [
   ['fontSize', dom.layoutFont, dom.layoutFontValue, value => `${value}px`],
@@ -840,6 +867,50 @@ dom.nudgeHours.addEventListener('change', saveNudge);
 dom.nudgeMinutes.addEventListener('change', saveNudge);
 showNudge();
 
+// ── 정보와 업데이트 ──
+let releaseUrl: string | null = null;
+
+const runUpdateCheck = async () => {
+  dom.updateCheck.disabled = true;
+  dom.updateOpen.hidden = true;
+  dom.updateState.textContent = '확인하는 중…';
+  try {
+    const info = await checkUpdate();
+    releaseUrl = info.url;
+    dom.updateState.textContent = info.isNewer
+      ? `새 버전 ${info.latest}이(가) 있습니다. 지금 버전은 ${info.current}입니다.`
+      : `최신 버전입니다(${info.current}).`;
+    dom.updateOpen.hidden = !info.isNewer;
+  } catch (error) {
+    dom.updateState.textContent = errorMessage(error);
+    reportError('업데이트 확인 실패', error);
+  } finally {
+    dom.updateCheck.disabled = false;
+  }
+};
+dom.updateCheck.addEventListener('click', () => void runUpdateCheck());
+dom.updateOpen.addEventListener('click', () => {
+  if (releaseUrl) openReleasePage(releaseUrl).catch((error: unknown) => failed('릴리스 페이지를 열지 못했습니다', error));
+});
+getVersion()
+  .then(version => {
+    dom.aboutVersion.textContent = `버전 ${version}`;
+  })
+  .catch((error: unknown) => reportError('버전을 읽지 못했습니다', error));
+
+/** 메뉴의 "업데이트 확인…"으로 열리면 정보 탭을 보이고 바로 확인한다. */
+const openTab = (tab: string) => {
+  if (tab === 'update') {
+    selectTab('about');
+    void runUpdateCheck();
+  } else if ((TABS as readonly string[]).includes(tab)) {
+    selectTab(tab as (typeof TABS)[number]);
+  }
+};
+listen<string>('settings-open-tab', event => openTab(event.payload))
+  .catch((error: unknown) => reportError('탭 열기 알림 연결 실패', error));
+if (location.hash) openTab(location.hash.slice(1));
+
 // ── 시작 ─────────────────────────────────────────────
 const load = async () => {
   const view = await getSettings();
@@ -850,6 +921,7 @@ const load = async () => {
   showVoiceProvider();
   showSpeechStyle();
   showPlace();
+  showAppIcon();
 };
 
 dom.provider.replaceChildren(

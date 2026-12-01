@@ -116,6 +116,15 @@ pub enum SpeakerGender {
     Male,
 }
 
+/// 앱 아이콘(Dock·메뉴 막대). 기본은 라이트.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum AppIcon {
+    #[default]
+    Light,
+    Dark,
+}
+
 /// 날씨를 볼 곳. 도시를 검색해 고르거나 현재 위치로 정한다.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -148,6 +157,7 @@ pub struct Settings {
     /// 켜면 위치의 날씨를 AI 지시문에 넣는다. 기본은 꺼짐.
     pub weather_enabled: bool,
     pub place: Option<Place>,
+    pub app_icon: AppIcon,
     pub aws_profile: String,
     pub aws_region: String,
     /// 프로바이더별 모델 ID.
@@ -200,6 +210,7 @@ impl Settings {
             speaker_gender: SpeakerGender::Female,
             weather_enabled: false,
             place: None,
+            app_icon: AppIcon::Light,
             aws_profile: value("AWS_PROFILE").unwrap_or_default(),
             aws_region: value("AWS_REGION").unwrap_or_else(|| DEFAULT_AWS_REGION.to_string()),
             models: BTreeMap::from([
@@ -230,6 +241,7 @@ impl Settings {
             speaker_gender: self.speaker_gender,
             weather_enabled: self.weather_enabled,
             place: self.place.map(Place::validated).transpose()?,
+            app_icon: self.app_icon,
             aws_profile: clean_field("AWS 프로필", &self.aws_profile)?,
             aws_region: if aws_region.is_empty() {
                 DEFAULT_AWS_REGION.to_string()
@@ -415,6 +427,7 @@ mod tests {
         assert_eq!(s.speaker_gender, SpeakerGender::Female);
         assert!(!s.weather_enabled);
         assert_eq!(s.place, None);
+        assert_eq!(s.app_icon, AppIcon::Light);
         assert_eq!(s.model(), "g");
         assert_eq!(s.aws_region, "ap-northeast-2");
         let json = serde_json::to_string(&s).unwrap();

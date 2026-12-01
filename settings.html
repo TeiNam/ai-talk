@@ -13,6 +13,7 @@
       <button id="tab-voice" role="tab" aria-controls="panel-voice" aria-selected="false" type="button">음성</button>
       <button id="tab-model" role="tab" aria-controls="panel-model" aria-selected="false" type="button">AI 모델</button>
       <button id="tab-display" role="tab" aria-controls="panel-display" aria-selected="false" type="button">일반</button>
+      <button id="tab-about" role="tab" aria-controls="panel-about" aria-selected="false" type="button">정보</button>
     </div>
 
     <section id="panel-character" role="tabpanel" aria-labelledby="tab-character">
@@ -182,6 +183,23 @@
 
     <section id="panel-display" role="tabpanel" aria-labelledby="tab-display" hidden>
       <fieldset class="group">
+        <legend>앱 아이콘</legend>
+        <div id="icon-list" class="icon-grid">
+          <label class="icon-option">
+            <input type="radio" name="app-icon" value="light" class="visually-hidden" />
+            <img src="/icons/light-mode.png" alt="" />
+            <span>라이트</span>
+          </label>
+          <label class="icon-option">
+            <input type="radio" name="app-icon" value="dark" class="visually-hidden" />
+            <img src="/icons/dark-mode.png" alt="" />
+            <span>다크</span>
+          </label>
+        </div>
+        <p class="hint">Dock과 메뉴 막대 아이콘이 바로 바뀝니다. Finder에서 보이는 앱 파일 아이콘은 라이트 그대로입니다.</p>
+      </fieldset>
+
+      <fieldset class="group">
         <legend>대화 상자 테마</legend>
         <div id="theme-list" class="theme-grid"></div>
         <p class="hint">대화 상자의 바탕, 테두리, 이름표 색이 바뀝니다. 고르면 바로 적용됩니다.</p>
@@ -274,6 +292,24 @@
         </p>
       </div>
       <p class="hint window-hint">대화 창은 끌어다 놓은 위치를 기억했다가 다음에 켤 때 그 자리에 뜹니다.</p>
+    </section>
+
+    <section id="panel-about" role="tabpanel" aria-labelledby="tab-about" hidden>
+      <div class="group about">
+        <img src="/icons/light-mode.png" alt="" />
+        <div>
+          <p class="about-name">A.I Talk!</p>
+          <p id="about-version" class="hint"></p>
+        </div>
+      </div>
+      <div class="group">
+        <span class="label">업데이트</span>
+        <p id="update-state" class="hint">GitHub 릴리스에서 새 버전이 있는지 확인합니다. 자동으로 설치하지는 않습니다.</p>
+        <div class="row device-actions">
+          <button id="update-check" type="button" class="primary">업데이트 확인</button>
+          <button id="update-open" type="button" hidden>릴리스 페이지 열기</button>
+        </div>
+      </div>
     </section>
 
     <p id="message" role="status" aria-live="polite"></p>

@@ -1,3 +1,4 @@
+mod app_icon;
 mod bedrock;
 mod chat;
 mod config;
@@ -11,20 +12,34 @@ mod settings;
 mod soniox;
 mod state;
 mod transcript;
+mod update;
 mod voice;
 mod weather;
 
 use serde::Serialize;
 use settings::{Provider, SONIOX_SECRET, Settings};
 use state::AppState;
-use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::TrayIconBuilder;
-use tauri::{AppHandle, Emitter, Manager, State, WebviewUrl, WebviewWindowBuilder};
+use tauri::{
+    AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 
+/// Dock·메뉴·메뉴 막대에 보이는 앱 이름. tauri.conf.json의 productName과 같다.
+const APP_NAME: &str = "A.I Talk!";
+/// 기본 "Quit …"은 개발 모드에서 실행 파일 이름(talk-with-ai)을 붙여서 직접 정한다.
+const QUIT_TEXT: &str = "A.I Talk! 종료";
 const SETTINGS_WINDOW: &str = "settings";
 const SETTINGS_CHANGED: &str = "settings-changed";
+const MAIN_WINDOW: &str = "main";
 const MENU_SETTINGS: &str = "settings";
+const MENU_UPDATE: &str = "check-update";
 const TRAY_SETTINGS: &str = "tray-settings";
+const TRAY_SHOW: &str = "tray-show";
+/// 열려 있는 설정 창에 특정 탭을 보이라고 알리는 이벤트. 값은 탭 이름(settings.ts의 TABS).
+const SETTINGS_OPEN_TAB: &str = "settings-open-tab";
+/// 정보 탭을 열면서 바로 업데이트를 확인하라는 표시. 새 창은 주소의 #으로 받는다.
+const UPDATE_TAB: &str = "update";
 
 #[tauri::command]
 fn check_config(state: State<'_, AppState>) -> Result<(), String> {
@@ -68,7 +83,11 @@ fn save_settings(
     state: State<'_, AppState>,
     settings: Settings,
 ) -> Result<(), String> {
+    let icon = settings.app_icon;
     state.save_settings(settings)?;
+    if let Err(e) = app_icon::apply(&app, icon) {
+        eprintln!("{e}");
+    }
     notify_changed(&app);
     Ok(())
 }
@@ -105,12 +124,27 @@ fn show_settings(app: AppHandle) {
 }
 
 fn open_settings(app: &AppHandle) {
+    open_settings_at(app, None);
+}
+
+/// 설정 창을 연다. tab을 주면 그 탭을 보인다(이미 열린 창에는 이벤트로, 새 창에는 주소의 #으로).
+fn open_settings_at(app: &AppHandle, tab: Option<&str>) {
     let opened = match app.get_webview_window(SETTINGS_WINDOW) {
-        Some(window) => window.set_focus(),
+        Some(window) => {
+            if let Some(tab) = tab
+                && let Err(e) = window.emit(SETTINGS_OPEN_TAB, tab)
+            {
+                eprintln!("설정 창에 탭을 알리지 못했습니다: {e}");
+            }
+            window.set_focus()
+        }
         None => WebviewWindowBuilder::new(
             app,
             SETTINGS_WINDOW,
-            WebviewUrl::App("settings.html".into()),
+            WebviewUrl::App(
+                tab.map_or("settings.html".into(), |tab| format!("settings.html#{tab}"))
+                    .into(),
+            ),
         )
         .title("설정")
         .inner_size(520.0, 600.0)
@@ -128,10 +162,20 @@ fn build_menus(app: &tauri::App) -> tauri::Result<()> {
     let settings = MenuItemBuilder::with_id(MENU_SETTINGS, "설정…")
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
-    let app_menu = SubmenuBuilder::new(app, "Talk with Marin")
+    let update = MenuItemBuilder::with_id(MENU_UPDATE, "업데이트 확인…").build(app)?;
+    let about = AboutMetadata {
+        name: Some(APP_NAME.to_string()),
+        version: Some(app.package_info().version.to_string()),
+        icon: app_icon::about_icon(),
+        ..Default::default()
+    };
+    let app_menu = SubmenuBuilder::new(app, APP_NAME)
+        .about_with_text(format!("{APP_NAME} 정보"), Some(about))
+        .item(&update)
+        .separator()
         .item(&settings)
         .separator()
-        .quit()
+        .quit_with_text(QUIT_TEXT)
         .build()?;
     // 편집 메뉴가 없으면 입력란에서 붙여넣기 단축키가 동작하지 않는다.
     let edit_menu = SubmenuBuilder::new(app, "편집")
@@ -149,15 +193,17 @@ fn build_menus(app: &tauri::App) -> tauri::Result<()> {
             .build()?,
     )?;
 
+    let tray_show = MenuItemBuilder::with_id(TRAY_SHOW, "대화 창 보이기").build(app)?;
     let tray_settings = MenuItemBuilder::with_id(TRAY_SETTINGS, "설정…").build(app)?;
     let tray_menu = MenuBuilder::new(app)
+        .item(&tray_show)
         .item(&tray_settings)
         .separator()
-        .quit()
+        .quit_with_text(QUIT_TEXT)
         .build()?;
-    let tray = TrayIconBuilder::new()
+    let tray = TrayIconBuilder::with_id(app_icon::TRAY_ID)
         .menu(&tray_menu)
-        .tooltip("Talk with Marin");
+        .tooltip(APP_NAME);
     let tray = match app.default_window_icon() {
         Some(icon) => tray.icon(icon.clone()),
         None => tray,
@@ -165,17 +211,43 @@ fn build_menus(app: &tauri::App) -> tauri::Result<()> {
     tray.build(app)?;
 
     app.on_menu_event(|app, event| {
-        if event.id() == MENU_SETTINGS || event.id() == TRAY_SETTINGS {
+        let id = event.id().as_ref();
+        if id == MENU_SETTINGS || id == TRAY_SETTINGS {
             open_settings(app);
+        } else if id == MENU_UPDATE {
+            open_settings_at(app, Some(UPDATE_TAB));
+        } else if id == TRAY_SHOW {
+            show_main(app);
         }
     });
     Ok(())
 }
 
+/// 숨겨 둔 대화 창을 다시 보인다(Dock 아이콘 클릭, 메뉴 막대 메뉴).
+fn show_main(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW)
+        && let Err(e) = window.show().and_then(|()| window.set_focus())
+    {
+        eprintln!("대화 창을 보이지 못했습니다: {e}");
+    }
+}
+
+/// 개발 모드(tauri dev)는 .app 묶음 없이 실행 파일로 떠서 macOS가 실행 파일 이름을 앱 이름으로 쓴다.
+/// 프로세스 이름을 앱 이름으로 바꿔 둔다. 빌드한 앱은 묶음 정보(productName)로 이미 이 이름이다.
+#[cfg(target_os = "macos")]
+fn set_process_name() {
+    use objc2_foundation::{NSProcessInfo, NSString};
+    NSProcessInfo::processInfo().setProcessName(&NSString::from_str(APP_NAME));
+}
+
+#[cfg(not(target_os = "macos"))]
+fn set_process_name() {}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     // .env가 없어도 된다. 저장된 설정이 없을 때의 기본값으로만 쓴다.
     let _ = dotenvy::dotenv();
+    set_process_name();
     tauri::Builder::default()
         // 위젯을 끌어다 둔 위치를 기억했다가 다음에 켤 때 그 자리에 띄운다. 크기는 고정이라 위치만 저장한다.
         .plugin(
@@ -195,6 +267,11 @@ pub fn run() {
             // 메뉴가 없어도 대화는 할 수 있으므로 실패해도 앱은 띄운다.
             if let Err(e) = build_menus(app) {
                 eprintln!("메뉴를 만들지 못했습니다: {e}");
+            }
+            // 설정에서 고른 아이콘으로 Dock과 메뉴 막대 아이콘을 바꾼다(기본은 라이트).
+            let icon = app.state::<AppState>().settings().app_icon;
+            if let Err(e) = app_icon::apply(app.handle(), icon) {
+                eprintln!("{e}");
             }
             Ok(())
         })
@@ -223,8 +300,27 @@ pub fn run() {
             history::read_review,
             history::save_review,
             history::delete_conversation,
-            history::toggle_history
+            history::toggle_history,
+            update::check_update,
+            update::open_release_page
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        // 대화 창을 닫으면 끄지 않고 숨긴다. 끄는 것은 메뉴의 "종료"로 한다.
+        .on_window_event(|window, event| {
+            if window.label() == MAIN_WINDOW
+                && let WindowEvent::CloseRequested { api, .. } = event
+            {
+                api.prevent_close();
+                if let Err(e) = window.hide() {
+                    eprintln!("대화 창을 숨기지 못했습니다: {e}");
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Dock 아이콘을 누르면 숨겨 둔 대화 창을 다시 보인다.
+            if let RunEvent::Reopen { .. } = event {
+                show_main(app);
+            }
+        });
 }

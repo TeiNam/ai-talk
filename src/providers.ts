@@ -67,8 +67,12 @@ export const SPEAKER_GENDERS: { id: SpeakerGender; label: string }[] = [
 /** 날씨를 볼 곳. Rust의 Place와 같다. */
 export type Place = { name: string; latitude: number; longitude: number };
 
+/** 앱 아이콘. Rust의 AppIcon과 같다. */
+export type AppIcon = 'light' | 'dark';
+
 /** Rust의 Settings와 같은 모양이다. */
 export type Settings = {
+  appIcon: AppIcon;
   weatherEnabled: boolean;
   place: Place | null;
   provider: Provider;

@@ -178,3 +178,10 @@ export const saveReview = (session: string, review: string): Promise<void> => in
 export const deleteConversation = (session: string): Promise<void> => invoke('delete_conversation', { session });
 /** 대화 목록 창을 열고, 열려 있으면 닫는다. */
 export const toggleHistory = (): Promise<void> => invoke('toggle_history');
+
+// ── 업데이트 ──
+export type UpdateInfo = { current: string; latest: string; isNewer: boolean; url: string };
+/** GitHub Releases의 최신 릴리스와 지금 버전을 비교한다. */
+export const checkUpdate = (): Promise<UpdateInfo> => invoke('check_update');
+/** 이 저장소의 릴리스 페이지를 기본 브라우저로 연다. */
+export const openReleasePage = (url: string): Promise<void> => invoke('open_release_page', { url });

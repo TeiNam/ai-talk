@@ -3,7 +3,7 @@ import { loadMeshAvatar, openAvatar } from 'mesh-avatar';
 import { listen } from '@tauri-apps/api/event';
 import { loadSavedAvatar, selectCharacter } from './avatar-store';
 import {
-  CHARACTER_CHANGED, DEFAULT_AVATAR_URL, DEFAULT_CHARACTER_NAME, NAME_CHANGED, SETTINGS_CHANGED, storedName,
+  CHARACTER_CHANGED, DEFAULT_CHARACTER_NAME, defaultCharacter, NAME_CHANGED, SETTINGS_CHANGED, storedName,
 } from './character';
 import {
   appendTranscript, chatCancel, chatStream, checkConfig, errorMessage, reportError, showSettings, toggleHistory,
@@ -417,6 +417,8 @@ const audioForNudge = async (): Promise<AudioContext | null> => {
 
 const nudge = async () => {
   if (reply || configProblem !== null || !canNudge(state)) return;
+  // 창을 숨겨 둔 동안에는 먼저 말을 걸지 않는다.
+  if (!(await getCurrentWindow().isVisible())) return;
   const audio = await audioForNudge();
   // 오디오를 기다리는 사이 사용자가 말하기 시작했으면 건너뛴다.
   if (reply || !canNudge(state)) return;
@@ -545,7 +547,9 @@ dom.newConversation.addEventListener('click', () => {
 dom.settings.addEventListener('click', () => {
   showSettings().catch((error: unknown) => notify('설정 창을 열지 못했습니다', error));
 });
+// X는 앱을 끄지 않고 대화 창만 숨긴다(Rust가 닫기를 숨기기로 바꾼다). 숨기기 전에 듣기를 멈춰 마이크를 끈다.
 dom.close.addEventListener('click', () => {
+  if (session) stop();
   getCurrentWindow().close().catch((error: unknown) => reportError('창 닫기 실패', error));
 });
 
@@ -557,7 +561,9 @@ const applyName = () => {
 
 /** 캐릭터를 바꾼다(null이면 기본 캐릭터). 쓸 수 없는 파일이면 지금 캐릭터를 둔 채로 던진다. */
 const showCharacter = async (file: Blob | null) => {
-  const source = file ?? DEFAULT_AVATAR_URL;
+  const fallback = file ? null : await defaultCharacter();
+  const source = file ?? fallback?.file ?? null;
+  if (!source) throw new Error('기본 캐릭터 파일을 찾지 못했습니다');
   // 지금 캐릭터를 지우기 전에 파일이 올바른지 먼저 열어 본다.
   (await openAvatar(source)).release();
   avatar?.destroy();
@@ -565,7 +571,7 @@ const showCharacter = async (file: Blob | null) => {
   const loaded = await loadMeshAvatar(dom.canvas, source);
   loaded.setSpeaking(state.phase === 'speaking');
   avatar = loaded;
-  defaultName = file ? displayName(loaded.package.manifest.name) : DEFAULT_CHARACTER_NAME;
+  defaultName = fallback?.name ?? displayName(loaded.package.manifest.name);
   applyName();
 };
 
