@@ -10,6 +10,16 @@
   <body>
     <main>
       <!-- 아바타를 잡고 끌면 위젯이 움직인다 -->
+      <!-- 힌트: 캐릭터가 물은 뒤 한동안 대답이 없으면 캐릭터 위쪽에 말풍선으로 뜬다. 뜰 때 창이 위로 그만큼 늘어난다 -->
+      <aside id="hints" class="hints" aria-label="대답 힌트" hidden>
+        <div class="hints-head">
+          <span>이렇게 대답해 보세요</span>
+          <button id="hints-close" type="button" class="glyph hints-close" aria-label="힌트 닫기">
+            <svg viewBox="2 2 20 20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <ul id="hints-list"></ul>
+      </aside>
       <canvas id="avatar" width="720" height="960" role="img" aria-label="마린 아바타" data-tauri-drag-region></canvas>
       <section id="dialogue" class="dialogue" aria-label="대화">
         <span id="name-tag" class="name-tag">마린</span>
@@ -64,16 +74,6 @@
             </svg>
           </button>
         </footer>
-        <!-- 힌트: 캐릭터가 물은 뒤 한동안 대답이 없으면 대화 상자 위에 따로 뜬다 -->
-        <aside id="hints" class="hints" aria-label="대답 힌트" hidden>
-          <div class="hints-head">
-            <span>이렇게 대답해 보세요</span>
-            <button id="hints-close" type="button" class="glyph hints-close" aria-label="힌트 닫기">
-              <svg viewBox="2 2 20 20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-            </button>
-          </div>
-          <ul id="hints-list"></ul>
-        </aside>
         <button id="resize-grip" type="button" class="resize-grip" aria-label="대화 상자 크기 조절" title="끌어서 크기 조절">
           <svg viewBox="0 0 18 18" aria-hidden="true"><path d="M16 7L7 16M16 12l-4 4" /></svg>
         </button>

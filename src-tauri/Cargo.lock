@@ -4982,6 +4982,7 @@ dependencies = [
  "aws-config",
  "aws-sdk-bedrock",
  "aws-sdk-bedrockruntime",
+ "aws-smithy-types",
  "dotenvy",
  "futures-util",
  "keyring",

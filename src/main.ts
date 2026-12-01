@@ -23,6 +23,7 @@ import {
   type Hint,
 } from './assist';
 import { splitEmotion } from './emotion';
+import { headroomOf } from './headroom';
 import { FURIGANA_CHANGED, isFuriganaOn, renderRuby, rubySegments, visibleSegments } from './furigana';
 import { clockTime, displayName, sessionName, spokenReply, visibleReply } from './format';
 import { isNudgeDue, NUDGE_CHANGED, nudgeMessages, storedNudgeMinutes } from './nudge';
@@ -151,6 +152,15 @@ const render = () => {
   dom.toggle.disabled = !session && configProblem !== null;
 };
 
+// 힌트 말풍선을 위해 창 위쪽에 낸 자리(px). 0이면 말풍선이 없다.
+let topInset = 0;
+const setTopInset = (pixels: number) => {
+  if (pixels === topInset) return;
+  topInset = pixels;
+  document.documentElement.style.setProperty('--top-inset', `${pixels}px`);
+  fitWindow(true).catch((error: unknown) => notify('대화 창 크기를 바꾸지 못했습니다', error));
+};
+
 // 마지막으로 대화에 무슨 일이 있었던 시각. 먼저 말 걸기 간격을 여기서부터 잰다.
 let lastActivityAt = Date.now();
 // 사용자의 대답 없이 연달아 먼저 말을 건 횟수. 사용자가 말하거나 대화를 새로 시작하면 0으로 돌아간다.
@@ -217,8 +227,12 @@ const translateReply = (source: string) => {
   });
 };
 
-// ── 힌트 ── 캐릭터가 물은 뒤 이만큼 대답이 없으면 대답 예시를 따로 띄운다.
-const HINT_DELAY_MS = 15_000;
+// ── 힌트 ── 캐릭터가 물은 뒤 이만큼 대답이 없으면 대답 예시를 캐릭터 위 말풍선으로 띄운다.
+const HINT_DELAY_MS = 10_000;
+/** 기다린 끝에 사용자가 말하는 중이면 이만큼 뒤에 다시 본다. */
+const HINT_RETRY_MS = 2_000;
+/** 말풍선 아래 자리를 낼 때 더하는 값(px). 말풍선이 창 위에서 6px 내려와 있어, 머리끝과의 틈은 이보다 6px 작다. */
+const HINT_GAP_PX = 13;
 const HINT_TONES: Record<Hint['tone'], string> = { positive: '긍정', negative: '부정', neutral: '중립' };
 let hintTimer: ReturnType<typeof setTimeout> | null = null;
 let hintTurn: number | null = null;
@@ -228,18 +242,36 @@ const hideHints = () => {
   hintTimer = null;
   hintTurn = null;
   dom.hints.hidden = true;
+  setTopInset(0);
+};
+
+/**
+ * 말풍선이 캐릭터를 가리지 않게 그 높이만큼 창 위쪽에 자리를 낸다.
+ * 캐릭터 그림의 머리 위 빈 자리만큼은 말풍선이 그림 위로 내려와도 되므로, 머리 바로 위에 붙는다.
+ */
+const fitHints = () => {
+  setTopInset(dom.hints.hidden ? 0 : Math.max(0, dom.hints.offsetHeight + HINT_GAP_PX - headroomOf(dom.canvas)));
 };
 
 const showHints = (hints: Hint[]) => {
   dom.hintsList.replaceChildren(...hints.map(({ tone, reply: text, meaning }) => {
     const item = document.createElement('li');
     const label = Object.assign(document.createElement('span'), { className: `tone ${tone}`, textContent: HINT_TONES[tone] });
-    const line = Object.assign(document.createElement('span'), { className: 'reply-text', textContent: text });
+    const line = Object.assign(document.createElement('span'), { className: 'reply-text' });
+    // 일본어 대답에는 대사와 같이 읽기를 붙인다. 읽기가 아직 안 왔으면 글자만 먼저 보이고, 오면 다시 그린다.
+    const draw = () => {
+      const segments = isRubyShown() ? rubySegments(text, draw) : null;
+      if (segments) renderRuby(line, segments);
+      else line.textContent = text;
+      fitHints(); // 읽기가 붙으면 줄이 높아진다.
+    };
+    draw();
     const gloss = Object.assign(document.createElement('span'), { className: 'meaning', textContent: meaning });
     item.append(label, line, gloss);
     return item;
   }));
   dom.hints.hidden = hints.length === 0;
+  fitHints();
 };
 
 /** 대화 중이고 캐릭터가 질문으로 끝냈으면, 한동안 대답이 없을 때 힌트를 만든다. */
@@ -248,19 +280,25 @@ const scheduleHints = () => {
   const question = lastText('assistant');
   if (!isHintsOn() || !session || !isQuestion(question)) return;
   const turn = state.turn;
-  const isStillWaiting = () => session !== null && state.turn === turn && state.phase === 'listening' && !state.userPartial.trim();
-  hintTimer = setTimeout(() => {
+  const isSameTurn = () => session !== null && state.turn === turn && state.phase === 'listening';
+  const check = () => {
     hintTimer = null;
-    if (!isStillWaiting()) return;
+    if (!isSameTurn()) return;
+    // 잡음이 잠깐 글자로 잡혔다고 힌트를 포기하지 않는다. 말하는 중이면 조금 뒤에 다시 본다.
+    if (state.userPartial.trim()) {
+      hintTimer = setTimeout(check, HINT_RETRY_MS);
+      return;
+    }
     hintTurn = turn;
     collectAssist('hints', language, translateTarget(), question, {
       onText: () => {},
       onDone: text => {
-        if (hintTurn === turn && isStillWaiting()) showHints(parseHints(text));
+        if (hintTurn === turn && isSameTurn()) showHints(parseHints(text));
       },
       onError: message => reportError('힌트 만들기 실패', message),
     });
-  }, HINT_DELAY_MS);
+  };
+  hintTimer = setTimeout(check, HINT_DELAY_MS);
 };
 dom.hintsClose.addEventListener('click', hideHints);
 
@@ -379,7 +417,6 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
 };
 
 const onPartial = (text: string) => {
-  if (text.trim()) hideHints(); // 대답하기 시작하면 힌트는 치운다.
   const event: Event = { type: 'userPartial', text };
   if (shouldInterrupt(state, event)) {
     dispatch({ type: 'interrupted', spokenText: dropReply() });
@@ -709,10 +746,12 @@ const DIALOGUE_BOTTOM_PX = 10; // styles.css의 .dialogue bottom
 const dialogue = element<HTMLElement>('dialogue');
 let wantedWidth = windowWidthFor(storedLayout());
 const wantedHeight = () =>
-  Math.round(dom.canvas.offsetHeight - CHARACTER_OVERLAP_PX + dialogue.offsetHeight + DIALOGUE_BOTTOM_PX);
+  Math.round(topInset + dom.canvas.offsetHeight - CHARACTER_OVERLAP_PX + dialogue.offsetHeight + DIALOGUE_BOTTOM_PX);
 /** 끄는 동안 쌓인 요청을 따라잡는 데 충분하고, 크기가 안 바뀔 때는 금방 멈추는 횟수. */
 const MAX_RESIZE_STEPS = 20;
 let isResizing = false;
+// 창에 이미 반영한 위쪽 자리(px). topInset과 다르면 그 차이만큼 창을 위아래로 옮긴다.
+let appliedInset = 0;
 
 /** 창을 wantedWidth로 맞춘다. 끄는 동안 여러 번 불려도 한 번에 하나씩, 마지막 값까지 따라간다. */
 const fitWindow = async (keepCenter: boolean) => {
@@ -726,10 +765,16 @@ const fitWindow = async (keepCenter: boolean) => {
       const size = (await widget.innerSize()).toLogical(scale);
       const target = wantedWidth;
       const height = wantedHeight();
-      if (Math.round(size.width) === target && Math.round(size.height) === height) break;
-      if (keepCenter && Math.round(size.width) !== target) {
+      const inset = topInset;
+      const isWidthOff = Math.round(size.width) !== target;
+      if (!isWidthOff && Math.round(size.height) === height && inset === appliedInset) break;
+      // 너비는 가운데를 기준으로, 위쪽 자리는 창을 위로 올려서 낸다. 캐릭터는 화면에서 제자리에 있다.
+      const shiftX = keepCenter && isWidthOff ? (target - size.width) / 2 : 0;
+      const shiftY = inset - appliedInset;
+      if (shiftX !== 0 || shiftY !== 0) {
         const position = (await widget.outerPosition()).toLogical(scale);
-        await widget.setPosition(new LogicalPosition(Math.round(position.x - (target - size.width) / 2), position.y));
+        await widget.setPosition(new LogicalPosition(Math.round(position.x - shiftX), Math.round(position.y - shiftY)));
+        appliedInset = inset;
       }
       await widget.setSize(new LogicalSize(target, height));
     }
