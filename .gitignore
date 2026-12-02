@@ -30,3 +30,6 @@ src-tauri/gen
 
 # 캐릭터 아바타 파일은 저장소에 두지 않는다(용량·저작권). 로컬에만 둔다.
 public/avatars/
+
+# archify 작업 폴더. 다이어그램 원본은 docs/diagram 에 둔다.
+.archify
