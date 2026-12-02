@@ -1,0 +1,69 @@
+{
+  "schema_version": 1,
+  "diagram_type": "dataflow",
+  "meta": {
+    "title": "대화 한 턴의 흐름: 음성 프로바이더와 AI 프로바이더",
+    "locale": "ko",
+    "output": ".archify/dataflow-conversation-turn-20261202-220500/conversation-turn.html",
+    "quality_profile": "showcase",
+    "legend": {
+      "entries": {
+        "emphasis": { "label": "목소리(소리)" },
+        "default": { "label": "글" }
+      }
+    }
+  },
+  "stages": [
+    { "label": "말하기" },
+    { "label": "듣기" },
+    { "label": "생각하기" },
+    { "label": "소리 내기" },
+    { "label": "캐릭터" }
+  ],
+  "nodes": [
+    { "id": "mic", "type": "frontend", "icon": "person", "label": "내 목소리", "sublabel": "마이크", "stage": 0, "row": 0 },
+    { "id": "stt", "type": "cloud", "label": "음성 인식", "sublabel": "Soniox · xAI Grok", "stage": 1, "row": 0, "tag": "음성 프로바이더" },
+    { "id": "llm", "type": "backend", "label": "AI 모델", "sublabel": "클라우드 5 · 로컬 2", "stage": 2, "row": 0, "tag": "AI 프로바이더" },
+    { "id": "tts", "type": "cloud", "label": "음성 합성", "sublabel": "Soniox · xAI Grok", "stage": 3, "row": 0, "tag": "음성 프로바이더" },
+    { "id": "avatar", "type": "frontend", "label": "캐릭터", "sublabel": "목소리 · 입 모양", "stage": 4, "row": 0 },
+    { "id": "dialogue", "type": "frontend", "label": "대화 상자", "sublabel": "대사 · 번역 · 힌트", "stage": 2, "row": 1 },
+    { "id": "transcript", "type": "database", "label": "대화 기록", "sublabel": "14일 보관 · AI 평가", "stage": 3, "row": 1 }
+  ],
+  "flows": [
+    { "id": "voice-in", "from": "mic", "to": "stt", "label": "내 말소리", "variant": "emphasis" },
+    { "id": "heard-text", "from": "stt", "to": "llm", "label": "받아 적은 글" },
+    { "id": "reply-text", "from": "llm", "to": "tts", "label": "답변 글" },
+    { "id": "voice-out", "from": "tts", "to": "avatar", "label": "캐릭터 목소리", "variant": "emphasis" },
+    { "id": "reply-shown", "from": "llm", "to": "dialogue", "label": "대사 글" },
+    { "id": "turn-saved", "from": "dialogue", "to": "transcript", "label": "주고받은 말" }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "음성 프로바이더",
+      "items": [
+        "듣기와 말하기를 키 하나로: Soniox(기본) 또는 xAI Grok",
+        "실시간 인식, 말 끝 감지, 실시간 합성, 목소리 등록",
+        "AI 모델을 바꿔도 캐릭터 목소리는 그대로"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "AI 프로바이더",
+      "items": [
+        "글만 주고받으므로 어떤 모델이든 붙일 수 있음",
+        "Amazon Bedrock, Anthropic, OpenAI, Gemini, Grok",
+        "내 컴퓨터의 로컬 모델: Ollama, LM Studio"
+      ]
+    },
+    {
+      "dot": "orange",
+      "title": "글이 남는 이유",
+      "items": [
+        "대사를 화면에 보여 주고 번역과 힌트를 붙임",
+        "대화를 기록해 나중에 문법과 표현을 평가",
+        "음성 대 음성 모델로는 얻을 수 없는 학습 자료"
+      ]
+    }
+  ]
+}
