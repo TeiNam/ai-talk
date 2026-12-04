@@ -6,6 +6,7 @@ mod furigana;
 mod grok;
 mod history;
 mod llm;
+mod migrate;
 mod models;
 mod net;
 mod prompt;

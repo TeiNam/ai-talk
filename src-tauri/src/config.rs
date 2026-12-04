@@ -1,8 +1,19 @@
 use std::path::PathBuf;
 
-const DEFAULT_TRANSCRIPT_FOLDER: &str = "Documents/TalkWithMarin";
+const DEFAULT_TRANSCRIPT_FOLDER: &str = "Documents/AI-Talk";
+/// 예전 기본 폴더. 앱을 켤 때 새 폴더로 옮긴다.
+const LEGACY_TRANSCRIPT_FOLDER: &str = "Documents/TalkWithMarin";
 
-/// 대화 기록 폴더. `TRANSCRIPT_DIR`가 없으면 `~/Documents/TalkWithMarin`.
+/// 예전 기본 대화 기록 폴더. `TRANSCRIPT_DIR`로 폴더를 정했으면 옮길 것이 없어 None.
+pub fn legacy_transcript_dir(env: impl Fn(&str) -> Option<String>) -> Option<PathBuf> {
+    let is_set = |name: &str| env(name).is_some_and(|v| !v.trim().is_empty());
+    if is_set("TRANSCRIPT_DIR") || !is_set("HOME") {
+        return None;
+    }
+    Some(PathBuf::from(env("HOME")?.trim()).join(LEGACY_TRANSCRIPT_FOLDER))
+}
+
+/// 대화 기록 폴더. `TRANSCRIPT_DIR`가 없으면 `~/Documents/AI-Talk`.
 pub fn transcript_dir(env: impl Fn(&str) -> Option<String>) -> PathBuf {
     let value = |name: &str| {
         env(name)
@@ -34,7 +45,18 @@ mod tests {
     fn transcript_dir_defaults_under_home_and_can_be_overridden() {
         assert_eq!(
             transcript_dir(lookup(&[("HOME", "/Users/x")])),
-            PathBuf::from("/Users/x/Documents/TalkWithMarin")
+            PathBuf::from("/Users/x/Documents/AI-Talk")
+        );
+        assert_eq!(
+            legacy_transcript_dir(lookup(&[("HOME", "/Users/x")])),
+            Some(PathBuf::from("/Users/x/Documents/TalkWithMarin"))
+        );
+        assert_eq!(
+            legacy_transcript_dir(lookup(&[
+                ("HOME", "/Users/x"),
+                ("TRANSCRIPT_DIR", "/tmp/t")
+            ])),
+            None
         );
         assert_eq!(
             transcript_dir(lookup(&[

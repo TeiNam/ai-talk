@@ -198,9 +198,9 @@ Miko는 [Miko Character Usage Guidelines](https://miko.aituberonair.com/#terms)�
 
 | 무엇 | 어디에 |
 |---|---|
-| API 키 | macOS 키체인(`com.teinam.talkwithai`) |
-| 설정 | 앱 설정 폴더(`~/Library/Application Support/com.teinam.talkwithai`) |
-| 대화 기록·평가 | `~/Documents/TalkWithMarin`(`TRANSCRIPT_DIR`로 바꿀 수 있음), 마지막 기록 후 14일이 지나면 자동 삭제 |
+| API 키 | macOS 키체인(`com.teinam.ai-talk`) |
+| 설정 | 앱 설정 폴더(`~/Library/Application Support/com.teinam.ai-talk`) |
+| 대화 기록·평가 | `~/Documents/AI-Talk`(`TRANSCRIPT_DIR`로 바꿀 수 있음), 마지막 기록 후 14일이 지나면 자동 삭제 |
 | 등록한 캐릭터 | 앱 안의 웹뷰 저장소 |
 
 밖으로 보내는 것:
