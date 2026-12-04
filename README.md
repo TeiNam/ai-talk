@@ -4,6 +4,7 @@
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange.svg)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB.svg)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI/CD-2088FF.svg)
+![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue.svg)
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/teinam)
 
@@ -25,6 +26,7 @@
 - [데이터와 개인정보](#데이터와-개인정보)
 - [개발](#개발)
 - [크레딧](#크레딧)
+- [라이선스](#라이선스)
 
 ## 주요 기능
 
@@ -242,3 +244,11 @@ samples/      샘플 캐릭터와 이용 약관
 - 음성: [Soniox](https://soniox.com), [xAI](https://x.ai)
 - 일본어 형태소 분석: [Lindera](https://github.com/lindera/lindera) + IPADIC
 - 날씨·위치 검색: [Open-Meteo](https://open-meteo.com)
+
+## 라이선스
+
+© 2026 teinam ([rastalion.dev](https://rastalion.dev)). [PolyForm Noncommercial License 1.0.0](LICENSE)으로 공개합니다.
+
+- 개인 학습·연구·취미 같은 **비상업적 용도**로는 자유롭게 쓰고, 고치고, 나눌 수 있습니다.
+- **상업적 용도로는 쓸 수 없습니다.** 상업적으로 쓰려면 따로 허락을 받아야 합니다.
+- 샘플 캐릭터 Miko(`samples/avatar`)는 이 라이선스가 아니라 [Miko Character Usage Guidelines](https://miko.aituberonair.com/#terms)를 따릅니다.

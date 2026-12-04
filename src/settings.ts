@@ -18,8 +18,8 @@ import {
   removeCharacter, selectCharacter, selectedCharacterId, setCharacterVoice,
 } from './avatar-store';
 import {
-  checkUpdate, createVoice, errorMessage, getSettings, openMicrophoneSettings, openReleasePage, listModels, reportError, saveSettings, searchPlaces, setSecret,
-  type ModelOption,
+  checkUpdate, createVoice, errorMessage, getSettings, openAboutLink, openMicrophoneSettings, openReleasePage, listModels, reportError, saveSettings, searchPlaces, setSecret,
+  type AboutLink, type ModelOption,
 } from './backend';
 import {
   CHARACTER_CHANGED, DEFAULT_CHARACTER_NAME, defaultCharacter, describeAvatar, NAME_CHANGED, storedName, storeName,
@@ -908,6 +908,13 @@ dom.updateCheck.addEventListener('click', () => void runUpdateCheck());
 dom.updateOpen.addEventListener('click', () => {
   if (releaseUrl) openReleasePage(releaseUrl).catch((error: unknown) => failed('릴리스 페이지를 열지 못했습니다', error));
 });
+// 정보 탭의 링크. 주소는 Rust(open_about_link)가 정한 것만 열린다.
+for (const button of document.querySelectorAll<HTMLButtonElement>('[data-link]')) {
+  button.addEventListener('click', () => {
+    openAboutLink(button.dataset.link as AboutLink)
+      .catch((error: unknown) => failed('링크를 열지 못했습니다', error));
+  });
+}
 getVersion()
   .then(version => {
     dom.aboutVersion.textContent = `버전 ${version}`;

@@ -262,4 +262,7 @@ input[type='range'] { width: 100%; margin: 2px 0 0; accent-color: var(--accent);
 .group.about { display: flex; align-items: center; gap: 16px; }
 .group.about img { width: 64px; height: 64px; border-radius: 14px; }
 .about-name { margin: 0; font-size: 18px; font-weight: 700; }
+/* 글 속의 링크. 주소는 Rust가 열기 때문에 a가 아닌 버튼이다. */
+button.link { padding: 0; border: 0; line-height: inherit; vertical-align: baseline; background: none; color: var(--accent); font: inherit; text-decoration: underline; cursor: pointer; }
+button.github { display: inline-flex; align-items: center; gap: 8px; }
 .group.about .hint { margin: 2px 0 0; }

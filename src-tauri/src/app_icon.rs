@@ -14,11 +14,6 @@ pub const TRAY_ID: &str = "main";
 const LIGHT_PNG: &[u8] = include_bytes!("../icons/app-light.png");
 const DARK_PNG: &[u8] = include_bytes!("../icons/app-dark.png");
 
-/// 정보 창에 보이는 대표 아이콘. 고른 앱 아이콘과 상관없이 라이트다.
-pub fn about_icon() -> Option<Image<'static>> {
-    Image::from_bytes(LIGHT_PNG).ok()
-}
-
 fn png_of(icon: AppIcon) -> &'static [u8] {
     match icon {
         AppIcon::Light => LIGHT_PNG,
