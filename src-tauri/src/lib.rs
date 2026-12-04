@@ -21,7 +21,7 @@ mod weather;
 use serde::Serialize;
 use settings::{Provider, SONIOX_SECRET, Settings};
 use state::AppState;
-use tauri::menu::{AboutMetadata, MenuBuilder, MenuItemBuilder, SubmenuBuilder};
+use tauri::menu::{MenuBuilder, MenuItemBuilder, SubmenuBuilder};
 use tauri::tray::TrayIconBuilder;
 use tauri::{
     AppHandle, Emitter, Manager, RunEvent, State, WebviewUrl, WebviewWindowBuilder, WindowEvent,
@@ -36,6 +36,9 @@ const SETTINGS_CHANGED: &str = "settings-changed";
 const MAIN_WINDOW: &str = "main";
 const MENU_SETTINGS: &str = "settings";
 const MENU_UPDATE: &str = "check-update";
+const MENU_ABOUT: &str = "about";
+/// 설정 창의 정보 탭 이름(settings.ts의 TABS).
+const ABOUT_TAB: &str = "about";
 const TRAY_SETTINGS: &str = "tray-settings";
 const TRAY_SHOW: &str = "tray-show";
 /// 열려 있는 설정 창에 특정 탭을 보이라고 알리는 이벤트. 값은 탭 이름(settings.ts의 TABS).
@@ -133,6 +136,27 @@ fn open_microphone_settings() -> Result<(), String> {
         .map_err(|e| format!("시스템 설정을 열지 못했습니다: {e}"))
 }
 
+/// 정보 탭의 링크. 웹뷰는 이름만 보내고 주소는 여기 정해 둔 것만 연다.
+fn about_link(name: &str) -> Option<&'static str> {
+    match name {
+        "repository" => Some("https://github.com/TeiNam/ai-talk"),
+        "homepage" => Some("https://rastalion.dev"),
+        "license" => Some("https://polyformproject.org/licenses/noncommercial/1.0.0"),
+        _ => None,
+    }
+}
+
+/// 정보 탭의 링크를 기본 브라우저로 연다.
+#[tauri::command]
+fn open_about_link(name: String) -> Result<(), String> {
+    let url = about_link(&name).ok_or("열 수 없는 링크입니다")?;
+    std::process::Command::new("open")
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("브라우저를 열지 못했습니다: {e}"))
+}
+
 /// 대화 창의 설정 버튼. 메뉴의 "설정…"과 같은 창을 연다.
 #[tauri::command]
 fn show_settings(app: AppHandle) {
@@ -179,14 +203,10 @@ fn build_menus(app: &tauri::App) -> tauri::Result<()> {
         .accelerator("CmdOrCtrl+,")
         .build(app)?;
     let update = MenuItemBuilder::with_id(MENU_UPDATE, "업데이트 확인…").build(app)?;
-    let about = AboutMetadata {
-        name: Some(APP_NAME.to_string()),
-        version: Some(app.package_info().version.to_string()),
-        icon: app_icon::about_icon(),
-        ..Default::default()
-    };
+    // macOS 기본 정보 창에는 링크와 라이선스를 둘 수 없어 설정 창의 정보 탭을 연다.
+    let about = MenuItemBuilder::with_id(MENU_ABOUT, format!("{APP_NAME} 정보")).build(app)?;
     let app_menu = SubmenuBuilder::new(app, APP_NAME)
-        .about_with_text(format!("{APP_NAME} 정보"), Some(about))
+        .item(&about)
         .item(&update)
         .separator()
         .item(&settings)
@@ -230,6 +250,8 @@ fn build_menus(app: &tauri::App) -> tauri::Result<()> {
         let id = event.id().as_ref();
         if id == MENU_SETTINGS || id == TRAY_SETTINGS {
             open_settings(app);
+        } else if id == MENU_ABOUT {
+            open_settings_at(app, Some(ABOUT_TAB));
         } else if id == MENU_UPDATE {
             open_settings_at(app, Some(UPDATE_TAB));
         } else if id == TRAY_SHOW {
@@ -319,7 +341,8 @@ pub fn run() {
             history::delete_conversation,
             history::toggle_history,
             update::check_update,
-            update::open_release_page
+            update::open_release_page,
+            open_about_link
         ])
         // 대화 창을 닫으면 끄지 않고 숨긴다. 끄는 것은 메뉴의 "종료"로 한다.
         .on_window_event(|window, event| {
@@ -340,4 +363,17 @@ pub fn run() {
                 show_main(app);
             }
         });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn about_links_open_only_known_names() {
+        assert_eq!(about_link("homepage"), Some("https://rastalion.dev"));
+        assert!(about_link("repository").is_some_and(|url| url.ends_with("TeiNam/ai-talk")));
+        assert!(about_link("https://evil.example").is_none());
+        assert!(open_about_link("file:///etc/passwd".into()).is_err());
+    }
 }

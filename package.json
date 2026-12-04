@@ -1,6 +1,7 @@
 {
   "name": "talk-with-ai",
   "private": true,
+  "license": "PolyForm-Noncommercial-1.0.0",
   "version": "0.2.1",
   "type": "module",
   "scripts": {

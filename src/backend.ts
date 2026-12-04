@@ -187,4 +187,8 @@ export const checkUpdate = (): Promise<UpdateInfo> => invoke('check_update');
 /** 시스템 설정 › 개인정보 보호 및 보안 › 마이크를 연다. */
 export const openMicrophoneSettings = (): Promise<void> => invoke('open_microphone_settings');
 
+/** 정보 탭의 링크를 기본 브라우저로 연다. 주소는 Rust에 정해 둔 것만 열린다. */
+export type AboutLink = 'repository' | 'homepage' | 'license';
+export const openAboutLink = (name: AboutLink): Promise<void> => invoke('open_about_link', { name });
+
 export const openReleasePage = (url: string): Promise<void> => invoke('open_release_page', { url });
