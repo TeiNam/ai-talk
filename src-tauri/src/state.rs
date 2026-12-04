@@ -2,10 +2,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Mutex, RwLock};
 
-use crate::config::transcript_dir;
+use crate::config::{legacy_transcript_dir, transcript_dir};
+use crate::migrate::{LEGACY_IDENTIFIER, move_or_report};
 use crate::settings::{Settings, secret_env_name, validate_secret_name};
 
-const KEYCHAIN_SERVICE: &str = "com.teinam.talkwithai";
+const KEYCHAIN_SERVICE: &str = "com.teinam.ai-talk";
 const SETTINGS_FILE: &str = "settings.json";
 const MAX_SECRET_CHARS: usize = 500;
 
@@ -25,6 +26,20 @@ pub fn clean_secret(value: &str) -> Result<Option<String>, String> {
 
 type EnvLookup = Box<dyn Fn(&str) -> Option<String> + Send + Sync>;
 
+/// 예전 식별자로 저장한 키가 있으면 새 자리에 옮겨 적고 돌려준다. 옮겨 적은 뒤에만 예전 것을 지운다.
+fn move_legacy_secret(name: &str) -> Option<String> {
+    let old = keyring::Entry::new(LEGACY_IDENTIFIER, name).ok()?;
+    let value = old.get_password().ok()?;
+    match keyring::Entry::new(KEYCHAIN_SERVICE, name).and_then(|e| e.set_password(&value)) {
+        Ok(()) => {
+            let _ = old.delete_credential();
+        }
+        // 못 옮겼으면 예전 키를 남겨 두고 다음에 다시 옮긴다. 값은 찍지 않는다.
+        Err(e) => eprintln!("예전 {name} 키를 새 키체인 항목으로 옮기지 못했습니다: {e}"),
+    }
+    Some(value)
+}
+
 /// 설정 파일(비밀 아님)과 키체인(API 키)을 한곳에서 다룬다.
 pub struct AppState {
     settings: RwLock<Settings>,
@@ -41,6 +56,14 @@ impl AppState {
         env: impl Fn(&str) -> Option<String> + Send + Sync + 'static,
     ) -> AppState {
         let settings_path = config_dir.join(SETTINGS_FILE);
+        let transcript_dir = transcript_dir(&env);
+        // 앱 이름을 바꾸기 전의 설정 파일과 대화 기록을 새 자리로 옮긴다.
+        if let Some(old_dir) = config_dir.parent().map(|p| p.join(LEGACY_IDENTIFIER)) {
+            move_or_report("설정 파일", &old_dir.join(SETTINGS_FILE), &settings_path);
+        }
+        if let Some(old_dir) = legacy_transcript_dir(&env) {
+            move_or_report("대화 기록 폴더", &old_dir, &transcript_dir);
+        }
         let saved = std::fs::read_to_string(&settings_path)
             .ok()
             .and_then(|text| {
@@ -52,7 +75,7 @@ impl AppState {
             settings: RwLock::new(saved.unwrap_or_else(|| Settings::defaults(&env))),
             settings_path,
             secrets: Mutex::new(HashMap::new()),
-            transcript_dir: transcript_dir(&env),
+            transcript_dir,
             env: Box::new(env),
         }
     }
@@ -103,7 +126,7 @@ impl AppState {
             .and_then(|entry| entry.get_password())
         {
             Ok(value) => Some(value),
-            Err(keyring::Error::NoEntry) => None,
+            Err(keyring::Error::NoEntry) => move_legacy_secret(name),
             Err(e) => {
                 // 접근 거부 같은 일시적 실패는 기억하지 않고 다음에 다시 읽는다. 값은 찍지 않는다.
                 eprintln!("키체인에서 {name} 키를 읽지 못했습니다: {e}");
@@ -226,7 +249,7 @@ mod tests {
     #[test]
     #[ignore]
     fn keychain_round_trip() {
-        let entry = keyring::Entry::new("com.teinam.talkwithai.test", "round-trip").unwrap();
+        let entry = keyring::Entry::new("com.teinam.ai-talk.test", "round-trip").unwrap();
         entry.set_password("test-value").unwrap();
         assert_eq!(entry.get_password().unwrap(), "test-value");
         entry.delete_credential().unwrap();
