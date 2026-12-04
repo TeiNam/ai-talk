@@ -4,6 +4,11 @@ name: CI
 on:
   pull_request:
     branches: [main]
+    # 문서만 바뀐 변경에는 돌지 않는다.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
 
 # 같은 PR에 새 커밋이 오면 앞의 실행은 멈춘다.
 concurrency:
