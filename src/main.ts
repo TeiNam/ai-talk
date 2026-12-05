@@ -26,6 +26,7 @@ import { splitEmotion } from './emotion';
 import { headroomOf } from './headroom';
 import { FURIGANA_CHANGED, isFuriganaOn, renderRuby, rubySegments, visibleSegments } from './furigana';
 import { clockTime, displayName, sessionName, spokenReply, visibleReply } from './format';
+import { storedUserName } from './user-name';
 import { isNudgeDue, NUDGE_CHANGED, nudgeMessages, storedNudgeMinutes } from './nudge';
 import { createPlayer, SAMPLE_RATE, type Player, type PlayerHandlers } from './player';
 import type { Listener, Speaker, SpeakHandlers, Timestamps } from './soniox';
@@ -388,7 +389,7 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
   };
   // 답변 앞의 감정 태그([happy] 등)는 표정으로 바꾸고 자막·TTS에는 넣지 않는다. null이면 태그 판단이 끝났다.
   let head: string | null = '';
-  chatStream(replyLanguage, characterName, messages, {
+  chatStream(replyLanguage, characterName, storedUserName(replyLanguage), messages, {
     onDelta: text => {
       if (!isCurrent()) return;
       if (head === null) {

@@ -6,6 +6,7 @@ import { voiceProviderInfo, type VoiceProvider } from './providers';
 import * as soniox from './soniox';
 import { storedSpeed } from './speed';
 import type { Listener, ListenHandlers, Speaker, SpeakHandlers } from './soniox';
+import { userNameTerms } from './user-name';
 
 /** 설정에서 고른 음성 프로바이더. 대화를 시작하거나 답할 때마다 새로 읽는다. */
 const voiceProvider = async (): Promise<VoiceProvider> => (await getSettings()).settings.voiceProvider;
@@ -27,7 +28,8 @@ export async function warmVoice(isFresh = false): Promise<void> {
 
 /** name은 캐릭터 이름이다. 사용자가 부를 때 다른 말로 받아 적지 않도록 인식에 알려 준다. */
 export async function startListening(language: Language, name: string, handlers: ListenHandlers): Promise<Listener> {
-  const terms = [name];
+  // 캐릭터 이름과 사용자가 정한 자기 이름을 잘 알아듣게 한다.
+  const terms = [name, ...userNameTerms()];
   return (await voiceProvider()) === 'grok'
     ? grok.startListening(language, terms, handlers)
     : soniox.startListening(terms, handlers);

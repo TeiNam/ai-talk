@@ -8,7 +8,7 @@ use tauri::async_runtime::JoinHandle;
 use tauri::ipc::Channel;
 
 use crate::bedrock::Thinking;
-use crate::prompt::{Clock, system_prompt, validate_name};
+use crate::prompt::{Clock, UserName, system_prompt, user_name_line, validate_name};
 use crate::settings::Settings;
 use crate::state::AppState;
 use crate::{bedrock, llm};
@@ -88,6 +88,7 @@ impl ChatState {
 pub async fn chat_stream(
     language: String,
     name: String,
+    user_name: Option<UserName>,
     hour: u8,
     minute: u8,
     weekday: u8,
@@ -110,6 +111,10 @@ pub async fn chat_stream(
         clock,
     )
     .ok_or_else(|| format!("지원하지 않는 언어: {language}"))?;
+    let system = match &user_name {
+        Some(user) => format!("{system}\n{}", user_name_line(user)?),
+        None => system,
+    };
     // 설정에서 켰으면 위치의 날씨를 한 줄 덧붙인다. 못 받으면 날씨 없이 답한다.
     let weather = match (&settings.place, settings.weather_enabled) {
         (Some(place), true) => crate::weather::current_weather(place).await,

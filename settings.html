@@ -36,6 +36,26 @@
       </div>
 
       <div class="group">
+        <span class="label">나를 부르는 이름</span>
+        <div class="user-names">
+          <span></span><span class="hint">이름</span><span class="hint">발음(선택)</span>
+          <label for="user-name-en">영어</label>
+          <input id="user-name-en" data-user-lang="en" data-user-field="name" type="text" maxlength="30" placeholder="예: Tei" spellcheck="false" />
+          <input id="user-reading-en" data-user-lang="en" data-user-field="reading" type="text" maxlength="30" placeholder="예: teɪ" spellcheck="false" aria-label="영어 발음" />
+          <label for="user-name-ja">일본어</label>
+          <input id="user-name-ja" data-user-lang="ja" data-user-field="name" type="text" maxlength="30" placeholder="예: テイ" spellcheck="false" />
+          <input id="user-reading-ja" data-user-lang="ja" data-user-field="reading" type="text" maxlength="30" placeholder="예: てい" spellcheck="false" aria-label="일본어 발음" />
+          <label for="user-name-ko">한국어</label>
+          <input id="user-name-ko" data-user-lang="ko" data-user-field="name" type="text" maxlength="30" placeholder="예: 테이" spellcheck="false" />
+          <input id="user-reading-ko" data-user-lang="ko" data-user-field="reading" type="text" maxlength="30" placeholder="예: 테이" spellcheck="false" aria-label="한국어 발음" />
+        </div>
+        <p class="hint">
+          캐릭터가 그 언어로 대화할 때 가끔 이 이름으로 부릅니다. 발음은 읽는 법을 알려 주는 참고이고, 대답에는 이름 표기가 그대로 나옵니다.
+          비워 둔 언어에서는 이름을 부르지 않습니다. 다음 답변부터 적용됩니다.
+        </p>
+      </div>
+
+      <div class="group">
         <span class="label">대화 스타일</span>
         <label for="speech-style">말투</label>
         <select id="speech-style"></select>
