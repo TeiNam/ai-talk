@@ -11,7 +11,7 @@
 화면 한쪽에 떠 있는 캐릭터와 **목소리로** 영어·일본어·한국어 회화를 연습하는 macOS 데스크톱 앱입니다.
 말하면 음성 인식이 받아 적고, AI가 캐릭터로서 답하고, 캐릭터가 그 답을 소리 내어 말하며 입 모양과 표정을 바꿉니다.
 
-![A.I Talk! 대화 화면](docs/gif/ai-talk.gif)
+<img src="docs/images/conversation-poster.webp" alt="A.I Talk! 대화 화면" width="420">
 
 ## 목차
 
