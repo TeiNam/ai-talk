@@ -1,6 +1,7 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Language, Message } from './conversation';
 import type { Place, Provider, Settings, SettingsView, VoiceProvider } from './providers';
+import type { UserName } from './user-name';
 
 export type KeyUsage = 'transcribe_websocket' | 'tts_rt';
 
@@ -35,7 +36,10 @@ export function tempKey(usage: KeyUsage): Promise<string> {
   return invoke('soniox_temp_key', { usage });
 }
 
-export function chatStream(language: Language, name: string, messages: Message[], handlers: ChatHandlers): Promise<void> {
+/** userName은 캐릭터가 사용자를 부를 이름이다. 정하지 않았으면 null. */
+export function chatStream(
+  language: Language, name: string, userName: UserName | null, messages: Message[], handlers: ChatHandlers,
+): Promise<void> {
   const onEvent = new Channel<ChatEvent>();
   onEvent.onmessage = event => {
     if (event.type === 'delta') handlers.onDelta(event.text);
@@ -45,7 +49,7 @@ export function chatStream(language: Language, name: string, messages: Message[]
   // 때에 맞는 인사를 하도록 사용자 컴퓨터의 지금 시각을 함께 보낸다.
   const now = new Date();
   return invoke('chat_stream', {
-    language, name, messages, onEvent, hour: now.getHours(), minute: now.getMinutes(), weekday: now.getDay(),
+    language, name, userName, messages, onEvent, hour: now.getHours(), minute: now.getMinutes(), weekday: now.getDay(),
   });
 }
 

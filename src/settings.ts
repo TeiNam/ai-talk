@@ -25,6 +25,8 @@ import {
   CHARACTER_CHANGED, DEFAULT_CHARACTER_NAME, defaultCharacter, describeAvatar, NAME_CHANGED, storedName, storeName,
 } from './character';
 import { cleanName } from './format';
+import { LANGUAGES, type Language } from './conversation';
+import { storedUserName, storeUserName } from './user-name';
 import {
   providerInfo, PROVIDERS, SPEAKER_GENDERS, SPEECH_STYLES, VOICE_PROVIDERS, voiceProviderInfo, type Provider,
   type AppIcon, type Place, type Settings, type SpeakerGender, type SpeechStyle, type VoiceProvider,
@@ -226,6 +228,25 @@ const characterChanged = async (message: string) => {
   await tellWidget(CHARACTER_CHANGED);
   say(message);
 };
+
+// ── 나를 부르는 이름 ── 언어마다 이름과 발음 두 칸. 두 창이 같은 저장소를 보므로 대화 창에 알릴 필요가 없다.
+const userNameInput = (language: Language, field: 'name' | 'reading') =>
+  element<HTMLInputElement>(`user-${field}-${language}`);
+const showUserName = (language: Language) => {
+  const user = storedUserName(language);
+  userNameInput(language, 'name').value = user?.name ?? '';
+  userNameInput(language, 'reading').value = user?.reading ?? '';
+};
+for (const language of LANGUAGES) {
+  showUserName(language);
+  for (const field of ['name', 'reading'] as const) {
+    userNameInput(language, field).addEventListener('change', () => {
+      const user = storeUserName(language, userNameInput(language, 'name').value, userNameInput(language, 'reading').value);
+      showUserName(language);
+      say(user ? '부를 이름을 저장했습니다.' : '부를 이름을 지웠습니다.');
+    });
+  }
+}
 
 dom.characterName.addEventListener('change', async () => {
   storeName(cleanName(dom.characterName.value));
