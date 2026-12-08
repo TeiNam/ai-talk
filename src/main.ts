@@ -159,7 +159,7 @@ const setTopInset = (pixels: number) => {
   if (pixels === topInset) return;
   topInset = pixels;
   document.documentElement.style.setProperty('--top-inset', `${pixels}px`);
-  fitWindow(true).catch((error: unknown) => notify('대화 창 크기를 바꾸지 못했습니다', error));
+  return fitWindow(true).catch((error: unknown) => notify('대화 창 크기를 바꾸지 못했습니다', error));
 };
 
 // 마지막으로 대화에 무슨 일이 있었던 시각. 먼저 말 걸기 간격을 여기서부터 잰다.
@@ -238,21 +238,35 @@ const HINT_TONES: Record<Hint['tone'], string> = { positive: '긍정', negative:
 let hintTimer: ReturnType<typeof setTimeout> | null = null;
 let hintTurn: number | null = null;
 
+/** 말풍선을 완전히 치우고 위쪽에 냈던 자리를 돌려준다. */
+const removeHints = () => {
+  dom.hints.classList.remove('shown', 'leaving');
+  dom.hints.hidden = true;
+  setTopInset(0);
+};
+// 사라지는 움직임이 끝나야 자리를 거둔다. 창이 먼저 줄면 말풍선이 잘려 보인다.
+dom.hints.addEventListener('animationend', (event) => {
+  if (event.animationName === 'hints-out' || event.animationName === 'hints-fade-out') removeHints();
+});
+
 const hideHints = () => {
   if (hintTimer) clearTimeout(hintTimer);
   hintTimer = null;
   hintTurn = null;
-  dom.hints.hidden = true;
-  setTopInset(0);
+  if (dom.hints.hidden) return;
+  if (!dom.hints.classList.contains('shown')) {
+    removeHints();
+    return;
+  }
+  dom.hints.classList.replace('shown', 'leaving');
 };
 
 /**
  * 말풍선이 캐릭터를 가리지 않게 그 높이만큼 창 위쪽에 자리를 낸다.
  * 캐릭터 그림의 머리 위 빈 자리만큼은 말풍선이 그림 위로 내려와도 되므로, 머리 바로 위에 붙는다.
  */
-const fitHints = () => {
+const fitHints = () =>
   setTopInset(dom.hints.hidden ? 0 : Math.max(0, dom.hints.offsetHeight + HINT_GAP_PX - headroomOf(dom.canvas)));
-};
 
 const showHints = (hints: Hint[]) => {
   dom.hintsList.replaceChildren(...hints.map(({ tone, reply: text, meaning }) => {
@@ -271,8 +285,17 @@ const showHints = (hints: Hint[]) => {
     item.append(label, line, gloss);
     return item;
   }));
-  dom.hints.hidden = hints.length === 0;
-  fitHints();
+  if (hints.length === 0) {
+    removeHints();
+    return;
+  }
+  // 창이 위로 다 늘어난 다음에 나타나야 말풍선이 들썩이지 않는다. 그동안은 투명하게 자리만 잰다.
+  dom.hints.classList.remove('shown', 'leaving');
+  dom.hints.hidden = false;
+  // 자리 크기가 그대로면 setTopInset은 아무것도 돌려주지 않으므로 Promise로 감싼다.
+  void Promise.resolve(fitHints()).then(() => {
+    if (!dom.hints.hidden) dom.hints.classList.add('shown');
+  });
 };
 
 /** 대화 중이고 캐릭터가 질문으로 끝냈으면, 한동안 대답이 없을 때 힌트를 만든다. */
