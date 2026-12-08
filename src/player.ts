@@ -49,7 +49,7 @@ export type Player = {
   playedSeconds(): number;
 };
 
-const rmsOf = (samples: Float32Array): number =>
+export const rmsOf = (samples: Float32Array): number =>
   Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length);
 
 /** 한 턴의 음성을 재생한다. 턴마다 새로 만든다. */

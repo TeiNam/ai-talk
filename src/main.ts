@@ -29,6 +29,7 @@ import { clockTime, displayName, sessionName, spokenReply, visibleReply } from '
 import { storedUserName } from './user-name';
 import { isNudgeDue, NUDGE_CHANGED, nudgeMessages, storedNudgeMinutes } from './nudge';
 import { createPlayer, SAMPLE_RATE, type Player, type PlayerHandlers } from './player';
+import { startMicMeter, type MicMeter } from './mic-level';
 import type { Listener, Speaker, SpeakHandlers, Timestamps } from './soniox';
 import { startListening, startSpeaking, warmVoice } from './voice';
 
@@ -85,7 +86,7 @@ type Avatar = Awaited<ReturnType<typeof loadMeshAvatar>>;
 // 앱 전체에서 바뀌는 값은 여기 네 개뿐이다. 대화 상태는 reduce로만 바꾼다.
 let state = initialState;
 let avatar: Avatar | null = null;
-let session: { listener: Listener; audio: AudioContext } | null = null;
+let session: { listener: Listener; audio: AudioContext; meter: MicMeter | null } | null = null;
 let reply: Reply | null = null;
 // 지금 캐릭터의 원래 이름과, 화면·AI·기록에 실제로 쓰는 이름(설정에서 바꿀 수 있다).
 let defaultName = DEFAULT_CHARACTER_NAME;
@@ -515,6 +516,7 @@ const stop = () => {
   isConnecting = false;
   hideHints();
   if (reply) dispatch({ type: 'interrupted', spokenText: dropReply() });
+  session?.meter?.stop();
   session?.listener.stop();
   session?.audio.close().catch((error: unknown) => reportError('오디오 종료 실패', error));
   session = null;
@@ -522,6 +524,9 @@ const stop = () => {
 };
 
 /** 대화에 쓰지 않게 된 오디오를 닫는다. 시작도 못 한 오디오라 닫기 실패는 영향이 없다. */
+/** 내 목소리 크기(0~1)를 마이크 버튼 둘레 링에 넣는다. */
+const showMicLevel = (level: number) => dom.toggle.style.setProperty('--mic-level', level.toFixed(3));
+
 const closeUnused = (audio: AudioContext) => {
   audio.close().catch(() => {});
 };
@@ -553,13 +558,19 @@ const start = async () => {
         fail('음성 인식 실패', message);
       },
     });
+    // 음량 링은 덤이라, 못 열어도 대화는 그대로 한다.
+    const meter = await startMicMeter(audio, showMicLevel).catch((error: unknown) => {
+      reportError('마이크 음량 표시 실패', error);
+      return null;
+    });
     if (request !== startRequest) {
       // 연결을 기다리는 사이 중지하거나 창을 닫았다. 마이크를 바로 놓는다.
+      meter?.stop();
       listener.stop();
       closeUnused(audio);
       return;
     }
-    session = { listener, audio };
+    session = { listener, audio, meter };
     dispatch({ type: 'started' });
   } catch (error) {
     closeUnused(audio);
