@@ -66,7 +66,7 @@ main { position: relative; height: 100%; padding-top: var(--top-inset, 0px); }
 rt { font-size: max(0.5em, 8px); font-weight: 500; color: var(--dlg-muted, #c9b8d6); user-select: none; }
 
 footer { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
-#status { flex: 1; min-width: 0; font-size: 12px; color: var(--dlg-muted, #d9cbe4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#status { flex: 1; min-width: 0; font-size: 13px; color: var(--dlg-muted, #d9cbe4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status.error { color: var(--dlg-danger, #ffb0b0); white-space: normal; }
 
 select, button {
@@ -86,8 +86,10 @@ select:focus-visible, button:focus-visible { outline: 2px solid var(--dlg-accent
 button.glyph {
   display: grid; place-items: center; min-width: 26px; min-height: 26px; padding: 2px;
   color: inherit; background: none; border: none; opacity: 0.75;
-  transition: opacity 150ms ease-out;
+  transition: opacity 150ms ease-out, transform 100ms ease-out;
 }
+/* 누르는 순간 살짝 줄어 눌렸다는 걸 바로 보여 준다. */
+button.glyph:active:not(:disabled) { transform: scale(0.92); }
 button.glyph:hover, button.glyph[aria-expanded='true'] { opacity: 1; }
 button.glyph svg {
   width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round;
@@ -96,20 +98,22 @@ button.glyph svg {
 /* 로고처럼 테두리만 두른 굵은 두 글자. 고른 언어만 또렷하게 보인다. */
 button.glyph.code {
   min-width: 0; min-height: 0; padding: 2px 4px;
-  font-size: 10px; font-weight: 800; letter-spacing: 0.04em; line-height: 1;
-  border: 1.5px solid currentColor; border-radius: 5px; opacity: 0.45;
+  font-size: 11px; font-weight: 800; letter-spacing: 0.04em; line-height: 1;
+  border: 1.5px solid currentColor; border-radius: 5px; opacity: 0.6;
 }
-button.glyph.code:hover { opacity: 0.8; }
-button.glyph.code[aria-pressed='true'] { opacity: 1; }
+button.glyph.code:hover { opacity: 0.85; }
+/* 고른 언어는 흐림이 아니라 모양(채운 판)으로도 구분한다. */
+button.glyph.code[aria-pressed='true'] { opacity: 1; color: var(--who-text, #2a2033); background: var(--dlg-text, #fdf6fb); border-color: var(--dlg-text, #fdf6fb); }
 
 @media (prefers-reduced-motion: reduce) {
   button.glyph { transition: none; }
+  button.glyph:active:not(:disabled) { transform: none; }
 }
 
 /* ── 대화 상자 오른쪽 위: 핀, 닫기 ── */
 .window-controls { position: absolute; top: 4px; right: 6px; display: flex; gap: 2px; }
-button.glyph[aria-pressed='false'] { opacity: 0.45; }
-button.glyph[aria-pressed='false']:hover { opacity: 0.8; }
+button.glyph[aria-pressed='false'] { opacity: 0.6; }
+button.glyph[aria-pressed='false']:hover { opacity: 0.85; }
 button.glyph[aria-pressed='true'] svg { fill: currentColor; }
 #pin svg path { stroke-linecap: round; }
 #close svg { stroke-width: 2; stroke-linecap: round; }
@@ -152,8 +156,11 @@ button.glyph.translate[aria-pressed='true'] svg { fill: none; }
   color: var(--dlg-text, #fdf6fb); background: var(--dlg-bg, rgba(34, 22, 44, 0.88));
   border: 2px solid var(--dlg-border, rgba(255, 190, 220, 0.85)); border-radius: 14px;
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
-  animation: hints-in 180ms ease-out;
+  /* 캐릭터 머리 쪽(아래)에서 위로 자라 나오고, 사라질 때도 같은 길로 들어간다. */
+  transform-origin: bottom center; opacity: 0;
 }
+.hints.shown { opacity: 1; animation: hints-in 180ms ease-out; }
+.hints.leaving { opacity: 0; animation: hints-out 140ms ease-in; }
 .hints-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; font-weight: 700; color: var(--dlg-muted, #c9b8d6); }
 .hints-close { min-width: 22px; min-height: 22px; }
 .hints-close svg { width: 14px; height: 14px; stroke-width: 2; stroke-linecap: round; }
@@ -170,6 +177,22 @@ button.glyph.translate[aria-pressed='true'] svg { fill: none; }
 .hints .reply-text:has(ruby) { line-height: 2; }
 .hints rt { font-weight: 400; }
 .hints .meaning { color: var(--dlg-muted, #c9b8d6); font-size: 0.9em; }
-@keyframes hints-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .hints { animation: none; } }
+@keyframes hints-in { from { opacity: 0; transform: translateY(6px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes hints-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(6px) scale(0.97); } }
+/* 움직임을 줄이면 미끄러지지 않고 옅게 나타나고 사라지기만 한다. */
+@keyframes hints-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hints-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .hints.shown { animation-name: hints-fade-in; }
+  .hints.leaving { animation-name: hints-fade-out; }
+}
+
+/* 투명도를 줄이거나 대비를 높이면 대화 상자와 말풍선을 불투명하게, 테두리는 또렷하게 한다. */
+@media (prefers-reduced-transparency: reduce) {
+  .dialogue, .hints { background: rgb(from var(--dlg-bg, rgb(34, 22, 44)) r g b); }
+}
+@media (prefers-contrast: more) {
+  .dialogue, .hints { background: rgb(from var(--dlg-bg, rgb(34, 22, 44)) r g b); border-color: var(--dlg-text, #fdf6fb); }
+  #status, .user-line, .translation, .hints .meaning { color: var(--dlg-text, #fdf6fb); }
+}
 [hidden] { display: none !important; }
