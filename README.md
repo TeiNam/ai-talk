@@ -1,6 +1,6 @@
 # A.I Talk!
 
-![TypeScript](https://img.shields.io/badge/TypeScript-6.0-blue.svg)
+![TypeScript](https://img.shields.io/badge/TypeScript-7.1-blue.svg)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange.svg)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB.svg)
 ![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI/CD-2088FF.svg)
