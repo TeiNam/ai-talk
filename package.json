@@ -12,14 +12,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@soniox/client": "^2.6.0",
+    "@soniox/client": "^2.7.2",
     "@tauri-apps/api": "^2",
     "mesh-avatar": "^0.11.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2",
+    "@tauri-apps/cli": "^2.13.1",
     "typescript": "~7.1.2",
-    "vite": "^8.0.16",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2"
   }
 }
