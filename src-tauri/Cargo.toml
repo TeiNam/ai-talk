@@ -27,14 +27,14 @@ serde_json = "1"
 dotenvy = "0.15.7"
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "multipart", "rustls"] }
 aws-config = { version = "1.15.0", features = ["behavior-version-latest"] }
-aws-sdk-bedrockruntime = "1.161.0"
+aws-sdk-bedrockruntime = "1.162.0"
 tokio = { version = "1.55.0", features = ["sync", "rt", "time"] }
 keyring = "4.2.0"
 tokio-tungstenite = { version = "0.30.0", features = ["rustls-tls-webpki-roots"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["sink", "std"] }
 tauri-plugin-window-state = "2.5.1"
-aws-sdk-bedrock = "1.174.0"
-lindera = { version = "7.4.2", default-features = false, features = ["embed-ipadic"] }
+aws-sdk-bedrock = "1.175.0"
+lindera = { version = "7.4.3", default-features = false, features = ["embed-ipadic"] }
 semver = "1"
 aws-smithy-types = "1.10.1"
 
