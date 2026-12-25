@@ -251,10 +251,15 @@ dom.hints.addEventListener('animationend', (event) => {
   if (event.animationName === 'hints-out' || event.animationName === 'hints-fade-out') removeHints();
 });
 
-const hideHints = () => {
+/** 아직 안 뜬 힌트를 취소한다. 떠 있는 말풍선은 그대로 둔다. */
+const cancelPendingHints = () => {
   if (hintTimer) clearTimeout(hintTimer);
   hintTimer = null;
   hintTurn = null;
+};
+
+const hideHints = () => {
+  cancelPendingHints();
   if (dom.hints.hidden) return;
   if (!dom.hints.classList.contains('shown')) {
     removeHints();
@@ -345,7 +350,8 @@ const silentSpeaker = (handlers: SpeakHandlers): Promise<Speaker> =>
 /** messages로 답을 받아 말한다. audio가 null이면 소리 없이 글자로만 답한다. */
 const startReply = (messages: Message[], audio: AudioContext | null) => {
   dropReply(); // 남아 있는 답변이 있으면 겹쳐 나오지 않게 먼저 치운다.
-  hideHints();
+  // 떠 있는 힌트는 캐릭터가 말을 시작할 때 치운다. 말하다 멈칫한 것이면 이어 말할 때도 볼 수 있어야 한다.
+  cancelPendingHints();
   const turn = state.turn;
   // 답하는 도중 연습 언어를 바꿔도 이 답변은 시작할 때의 언어로 말하고 기록한다.
   const replyLanguage = language;
@@ -359,6 +365,7 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
 
   const playerHandlers: PlayerHandlers = {
     onStarted: () => {
+      hideHints();
       avatar?.setSpeaking(true);
       dispatch({ type: 'playbackStarted', turn });
     },
