@@ -15,3 +15,8 @@ test('연결이 끊기면 다시 연결하도록 설정한다', () => {
   expect(STT_OPTIONS.auto_reconnect).toBe(true);
   expect(STT_OPTIONS.enable_endpoint_detection).toBe(true);
 });
+
+test('말하다 멈칫해도 기다리게 말 끝 감지를 가장 느긋하게 둔다', () => {
+  expect(STT_OPTIONS.endpoint_sensitivity).toBe(-1);
+  expect(STT_OPTIONS.max_endpoint_delay_ms).toBe(3000);
+});

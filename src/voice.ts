@@ -1,5 +1,6 @@
 import { characterVoice, currentCharacterId } from './avatar-store';
 import { getSettings } from './backend';
+import { spendVoice } from './cost';
 import type { Language } from './conversation';
 import * as grok from './grok';
 import { voiceProviderInfo, type VoiceProvider } from './providers';
@@ -30,7 +31,9 @@ export async function warmVoice(isFresh = false): Promise<void> {
 export async function startListening(language: Language, name: string, handlers: ListenHandlers): Promise<Listener> {
   // 캐릭터 이름과 사용자가 정한 자기 이름을 잘 알아듣게 한다.
   const terms = [name, ...userNameTerms()];
-  return (await voiceProvider()) === 'grok'
+  const provider = await voiceProvider();
+  if (provider === 'grok') spendVoice(null); // Grok 음성은 비용을 셈하지 않는다.
+  return provider === 'grok'
     ? grok.startListening(language, terms, handlers)
     : soniox.startListening(terms, handlers);
 }
@@ -39,6 +42,7 @@ export async function startSpeaking(language: Language, handlers: SpeakHandlers)
   const provider = await voiceProvider();
   const voice = await voiceFor(provider);
   const speed = storedSpeed();
+  if (provider === 'grok') spendVoice(null);
   return provider === 'grok'
     ? grok.startSpeaking(language, voice, speed, handlers)
     : soniox.startSpeaking(language, voice, speed, handlers);

@@ -20,11 +20,25 @@ pub struct ChatMessage {
 }
 
 #[derive(Clone, Serialize)]
-#[serde(tag = "type", rename_all = "camelCase")]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum ChatEvent {
-    Delta { text: String },
+    Delta {
+        text: String,
+    },
+    /// 이 답에 쓴 토큰. 웹뷰가 대화 비용을 셈한다. Bedrock만 보낸다.
+    Usage {
+        model: String,
+        input_tokens: i32,
+        output_tokens: i32,
+    },
     Done,
-    Error { message: String },
+    Error {
+        message: String,
+    },
 }
 
 #[derive(Default)]
@@ -313,6 +327,19 @@ pub async fn assist_stream(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn usage_reaches_the_webview_in_camel_case() {
+        let event = ChatEvent::Usage {
+            model: "m".into(),
+            input_tokens: 12,
+            output_tokens: 3,
+        };
+        assert_eq!(
+            serde_json::to_value(event).unwrap(),
+            serde_json::json!({ "type": "usage", "model": "m", "inputTokens": 12, "outputTokens": 3 })
+        );
+    }
 
     #[test]
     fn only_the_newest_request_may_register_its_stream() {

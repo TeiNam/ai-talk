@@ -2,7 +2,7 @@ export const SAMPLE_RATE = 24000;
 /** 말소리 RMS는 보통 0.05~0.25라서 입이 충분히 열리도록 키운다. */
 export const LEVEL_GAIN = 4;
 
-const BYTES_PER_SAMPLE = 2;
+export const BYTES_PER_SAMPLE = 2;
 const INT16_SCALE = 0x8000;
 /** 첫 조각을 예약할 때 두는 여유. 너무 작으면 첫 소리가 잘린다. */
 const START_LEAD_SECONDS = 0.05;

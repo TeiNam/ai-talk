@@ -155,17 +155,27 @@ pub async fn stream_reply(
         remembered_modes()
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
-            .insert(model_id, mode);
+            .insert(model_id.clone(), mode);
     }
     let mut stream = response.stream;
     while let Some(event) = stream.recv().await.map_err(|e| failed(&e))? {
-        if let ConverseStreamOutput::ContentBlockDelta(block) = event
-            && let Some(ContentBlockDelta::Text(text)) = block.delta()
-        {
-            on_event
-                .send(ChatEvent::Delta { text: text.clone() })
-                .map_err(|e| e.to_string())?;
-        }
+        let message = match &event {
+            ConverseStreamOutput::ContentBlockDelta(block) => match block.delta() {
+                Some(ContentBlockDelta::Text(text)) => ChatEvent::Delta { text: text.clone() },
+                _ => continue,
+            },
+            // 쓴 토큰은 답이 다 나온 뒤에 온다. 도중에 끊긴 답은 세지 못한다.
+            ConverseStreamOutput::Metadata(metadata) => match metadata.usage() {
+                Some(usage) => ChatEvent::Usage {
+                    model: model_id.clone(),
+                    input_tokens: usage.input_tokens(),
+                    output_tokens: usage.output_tokens(),
+                },
+                None => continue,
+            },
+            _ => continue,
+        };
+        on_event.send(message).map_err(|e| e.to_string())?;
     }
     Ok(())
 }

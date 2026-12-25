@@ -1,5 +1,6 @@
 import { Channel, invoke } from '@tauri-apps/api/core';
 import type { Language, Message } from './conversation';
+import { aiCost, spendAi } from './cost';
 import type { Place, Provider, Settings, SettingsView, VoiceProvider } from './providers';
 import type { UserName } from './user-name';
 
@@ -7,6 +8,8 @@ export type KeyUsage = 'transcribe_websocket' | 'tts_rt';
 
 type ChatEvent =
   | { type: 'delta'; text: string }
+  /** 이 답에 쓴 토큰. 알려 주는 프로바이더(Bedrock)만 온다. */
+  | { type: 'usage'; model: string; inputTokens: number; outputTokens: number }
   | { type: 'done' }
   | { type: 'error'; message: string };
 
@@ -15,6 +18,31 @@ export type ChatHandlers = {
   onDone(): void;
   onError(message: string): void;
 };
+
+/** 답변 조각을 handlers로 넘기고, 쓴 토큰은 이번 대화 비용에 더한다. */
+function chatChannel(handlers: ChatHandlers): Channel<ChatEvent> {
+  const channel = new Channel<ChatEvent>();
+  let isUsageKnown = false;
+  channel.onmessage = event => {
+    switch (event.type) {
+      case 'delta':
+        handlers.onDelta(event.text);
+        break;
+      case 'usage':
+        isUsageKnown = true;
+        spendAi(aiCost(event.model, event.inputTokens, event.outputTokens));
+        break;
+      case 'done':
+        if (!isUsageKnown) spendAi(null);
+        handlers.onDone();
+        break;
+      case 'error':
+        handlers.onError(event.message);
+        break;
+    }
+  };
+  return channel;
+}
 
 /** Tauri 명령은 실패를 문자열로 던진다. 그 밖의 값은 일반 문구로 바꾼다. */
 export function errorMessage(error: unknown): string {
@@ -40,12 +68,7 @@ export function tempKey(usage: KeyUsage): Promise<string> {
 export function chatStream(
   language: Language, name: string, userName: UserName | null, messages: Message[], handlers: ChatHandlers,
 ): Promise<void> {
-  const onEvent = new Channel<ChatEvent>();
-  onEvent.onmessage = event => {
-    if (event.type === 'delta') handlers.onDelta(event.text);
-    else if (event.type === 'done') handlers.onDone();
-    else handlers.onError(event.message);
-  };
+  const onEvent = chatChannel(handlers);
   // 때에 맞는 인사를 하도록 사용자 컴퓨터의 지금 시각을 함께 보낸다.
   const now = new Date();
   return invoke('chat_stream', {
@@ -161,12 +184,7 @@ export type AssistKind = 'translate' | 'hints' | 'review';
 export function assistStream(
   kind: AssistKind, language: Language, target: Language, text: string, handlers: ChatHandlers,
 ): Promise<void> {
-  const onEvent = new Channel<ChatEvent>();
-  onEvent.onmessage = event => {
-    if (event.type === 'delta') handlers.onDelta(event.text);
-    else if (event.type === 'done') handlers.onDone();
-    else handlers.onError(event.message);
-  };
+  const onEvent = chatChannel(handlers);
   return invoke('assist_stream', { kind, language, target, text, onEvent });
 }
 

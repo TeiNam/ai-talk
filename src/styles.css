@@ -69,6 +69,12 @@ footer { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 #status { flex: 1; min-width: 0; font-size: 13px; color: var(--dlg-muted, #d9cbe4); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #status.error { color: var(--dlg-danger, #ffb0b0); white-space: normal; }
 
+/* 이번 대화 비용. 오른쪽 아래 크기 손잡이와 겹치지 않게 비켜 둔다. */
+.cost {
+  margin: 4px 18px 0 0; min-height: 1.4em; font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums;
+  color: var(--dlg-muted, #c9b8d6); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+
 select, button {
   font: inherit; font-size: 12px; color: inherit;
   background: rgba(255, 255, 255, 0.12);
@@ -204,6 +210,6 @@ button.glyph.translate[aria-pressed='true'] svg { fill: none; }
 }
 @media (prefers-contrast: more) {
   .dialogue, .hints { background: rgb(from var(--dlg-bg, rgb(34, 22, 44)) r g b); border-color: var(--dlg-text, #fdf6fb); }
-  #status, .user-line, .translation, .hints .meaning { color: var(--dlg-text, #fdf6fb); }
+  #status, .user-line, .translation, .cost, .hints .meaning { color: var(--dlg-text, #fdf6fb); }
 }
 [hidden] { display: none !important; }

@@ -31,6 +31,7 @@ import { isNudgeDue, NUDGE_CHANGED, nudgeMessages, storedNudgeMinutes } from './
 import { createPlayer, SAMPLE_RATE, type Player, type PlayerHandlers } from './player';
 import { startMicMeter, type MicMeter } from './mic-level';
 import type { Listener, Speaker, SpeakHandlers, Timestamps } from './soniox';
+import { costText, resetCost, watchCost } from './cost';
 import { startListening, startSpeaking, warmVoice } from './voice';
 
 const element = <T extends HTMLElement>(id: string): T => {
@@ -56,6 +57,7 @@ const dom = {
   resizeGrip: element<HTMLButtonElement>('resize-grip'),
   translation: element<HTMLParagraphElement>('translation'),
   translate: element<HTMLButtonElement>('translate'),
+  cost: element<HTMLParagraphElement>('cost'),
   hints: element<HTMLElement>('hints'),
   hintsList: element<HTMLUListElement>('hints-list'),
   hintsClose: element<HTMLButtonElement>('hints-close'),
@@ -661,6 +663,7 @@ dom.newConversation.addEventListener('click', () => {
   translation = null;
   unansweredNudges = 0;
   dispatch({ type: 'newConversation' });
+  resetCost();
   transcriptSession = sessionName(new Date());
   localStorage.setItem(CURRENT_SESSION_KEY, transcriptSession);
   emit(CONVERSATIONS_CHANGED).catch((error: unknown) => reportError('대화 목록 알림 실패', error));
@@ -770,6 +773,10 @@ subscribe(DEVICES_CHANGED, () => {
 subscribe(NUDGE_CHANGED, () => {
   lastActivityAt = Date.now();
   unansweredNudges = 0;
+});
+watchCost(cost => {
+  const text = costText(cost);
+  if (dom.cost.textContent !== text) dom.cost.textContent = text;
 });
 const showTheme = () => applyTheme(document.documentElement, storedTheme());
 subscribe(DIALOGUE_THEME_CHANGED, showTheme);

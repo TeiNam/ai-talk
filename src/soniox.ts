@@ -2,11 +2,13 @@ import { MicrophoneSource, SonioxClient } from '@soniox/client';
 import { errorMessage, tempKey, type KeyUsage } from './backend';
 import { micConstraints, storedInputId } from './devices';
 import type { Language } from './conversation';
-import { SAMPLE_RATE } from './player';
+import { listeningCost, speakingCost, spendVoice, voiceTextCost } from './cost';
+import { BYTES_PER_SAMPLE, SAMPLE_RATE } from './player';
 
 const STT_MODEL = 'stt-rt-v6';
 const TTS_MODEL = 'tts-rt-v2';
 const END_TOKEN = '<end>';
+const METER_INTERVAL_MS = 1000;
 const LANGUAGE_HINTS: Language[] = ['en', 'ja', 'ko'];
 
 /** 연결이 끊기면 SDK가 임시 키를 새로 받아 다시 연결한다. 재시도를 다 쓰면 error 이벤트가 온다. */
@@ -15,6 +17,9 @@ export const STT_OPTIONS = {
   language_hints: LANGUAGE_HINTS,
   enable_language_identification: true,
   enable_endpoint_detection: true,
+  // 외국어로 말하다 멈칫해도 끊지 않게 가장 느긋하게 둔다. 이만큼(ms) 조용하면 말이 끝난 것으로 본다.
+  endpoint_sensitivity: -1,
+  max_endpoint_delay_ms: 3000,
   enable_agent_text_input: true,
   auto_reconnect: true,
 } as const;
@@ -83,6 +88,20 @@ export async function startListening(terms: string[], handlers: ListenHandlers):
   const client = new SonioxClient({ api_key: () => cachedKey('transcribe_websocket') });
   // 이번 사용자 턴에서 확정된 텍스트. 턴이 끝나면 비운다.
   let finalText = '';
+  // 듣기는 말이 없어도 연결된 시간만큼 요금이 든다.
+  let meteredAt: number | null = null;
+  const meter = () => {
+    if (meteredAt === null) return;
+    const now = Date.now();
+    spendVoice(listeningCost((now - meteredAt) / 1000));
+    meteredAt = now;
+  };
+  const meterTimer = setInterval(meter, METER_INTERVAL_MS);
+  const stopMeter = () => {
+    meter();
+    meteredAt = null;
+    clearInterval(meterTimer);
+  };
 
   const endTurn = () => {
     const text = finalText;
@@ -98,6 +117,7 @@ export async function startListening(terms: string[], handlers: ListenHandlers):
   });
   recording.on('result', result => {
     const folded = foldTokens(finalText, result.tokens);
+    spendVoice(voiceTextCost(folded.finalText.slice(finalText.length)));
     finalText = folded.finalText;
     handlers.onPartial(folded.partial);
     if (folded.ended) endTurn();
@@ -106,13 +126,25 @@ export async function startListening(terms: string[], handlers: ListenHandlers):
   recording.on('endpoint', () => {
     if (finalText.trim()) endTurn();
   });
-  recording.on('connected', () => handlers.onConnected());
-  recording.on('error', error => handlers.onError(errorMessage(error)));
+  recording.on('connected', () => {
+    meteredAt ??= Date.now();
+    handlers.onConnected();
+  });
+  recording.on('error', error => {
+    stopMeter();
+    handlers.onError(errorMessage(error));
+  });
 
   return {
     isLanguageBound: false, // 세 언어를 모두 알아듣는다.
-    stop: () => recording.cancel(),
-    sendAgentText: (text, isEndOfTurn) => recording.sendAgentText(text, { end_of_segment: isEndOfTurn }),
+    stop: () => {
+      stopMeter();
+      recording.cancel();
+    },
+    sendAgentText: (text, isEndOfTurn) => {
+      spendVoice(voiceTextCost(text));
+      recording.sendAgentText(text, { end_of_segment: isEndOfTurn });
+    },
   };
 }
 
@@ -146,6 +178,7 @@ export async function startSpeaking(
     return_timestamps: true,
   });
   stream.on('audio', (chunk, timestamps) => {
+    spendVoice(speakingCost(chunk.byteLength / BYTES_PER_SAMPLE / SAMPLE_RATE));
     handlers.onAudio(
       chunk,
       timestamps && { characters: timestamps.characters, endTimes: timestamps.character_end_times_seconds },
@@ -155,7 +188,10 @@ export async function startSpeaking(
   stream.on('error', error => handlers.onError(errorMessage(error)));
 
   return {
-    sendText: text => stream.sendText(text),
+    sendText: text => {
+      spendVoice(voiceTextCost(text));
+      stream.sendText(text);
+    },
     end: () => stream.sendText('', { end: true }),
     cancel: () => stream.cancel(),
   };
