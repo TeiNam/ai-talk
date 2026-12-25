@@ -2,7 +2,7 @@
   "name": "talk-with-ai",
   "private": true,
   "license": "PolyForm-Noncommercial-1.0.0",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -19,7 +19,7 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.13.1",
     "typescript": "~7.1.2",
-    "vite": "^8.4.5",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2"
   }
 }
