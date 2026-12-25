@@ -3,7 +3,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-7.1-blue.svg)
 ![Rust](https://img.shields.io/badge/Rust-2024%20edition-orange.svg)
 ![Tauri](https://img.shields.io/badge/Tauri-2-24C8DB.svg)
-![GitHub Actions](https://img.shields.io/badge/GitHub%20Actions-CI/CD-2088FF.svg)
+![Gitea Actions](https://img.shields.io/badge/Gitea%20Actions-CI/CD-609926.svg)
 ![License](https://img.shields.io/badge/License-PolyForm%20Noncommercial%201.0.0-blue.svg)
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20A%20Coffee-FFDD00?style=for-the-badge&logo=buy-me-a-coffee&logoColor=black)](https://buymeacoffee.com/teinam)
@@ -230,8 +230,8 @@ src-tauri/    Rust: AI·음성 호출, 키체인, 대화 기록, Grok 중계, �
 samples/      샘플 캐릭터와 이용 약관
 ```
 
-**릴리스**: `main`에 머지되면 GitHub Actions(`.github/workflows/release.yml`)가 테스트를 돌리고 Apple Silicon용 앱을 빌드해
-`v<버전>` 릴리스를 만듭니다(서명·공증 없음). 버전마다 한 번만 릴리스하므로, 새로 내려면 머지 전에 아래 세 곳의 버전을 함께 올립니다.
+**릴리스**: `main`에 머지되면 Gitea Actions(`.gitea/workflows/release.yml`)가 테스트를 돌리고 Apple Silicon용 앱을 빌드해
+Gitea와 GitHub(공개 미러)에 `v<버전>` 릴리스를 만듭니다(서명·공증 없음). 버전마다 한 번만 릴리스하므로, 새로 내려면 머지 전에 아래 세 곳의 버전을 함께 올립니다.
 
 - `package.json`(`npm version <버전> --no-git-tag-version`)
 - `src-tauri/tauri.conf.json`의 `version`

@@ -1,0 +1,149 @@
+# main에 머지되면 macOS 앱을 빌드해 Gitea와 GitHub(공개 미러)에 릴리스를 올린다.
+# 푸시 미러는 브랜치와 태그만 옮기고 릴리스는 옮기지 않는다. 앱의 업데이트 확인이 GitHub Releases를 보므로 그쪽에도 만든다.
+# 릴리스는 버전(src-tauri/tauri.conf.json의 version)마다 한 번이다. GitHub에 이미 있는 버전이면 건너뛴다.
+# 저장소 시크릿 MIRROR_GITHUB_TOKEN이 필요하다(GitHub 저장소의 Contents 쓰기 권한).
+name: Release macOS app
+
+on:
+  push:
+    branches: [main]
+    # 문서만 바뀐 변경에는 돌지 않는다.
+    paths-ignore:
+      - "**/*.md"
+      - "docs/**"
+      - "LICENSE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# 같은 릴리스를 두 번 만들지 않도록 한 번에 하나씩 돈다.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  # 러너로 쓰는 맥의 메모리(16GB)에 맞춰 병렬 작업 수를 줄인다.
+  CARGO_BUILD_JOBS: "4"
+  MIRROR_REPOSITORY: TeiNam/ai-talk
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+      is-new: ${{ steps.read.outputs.is-new }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        name: 버전과 기존 릴리스 확인
+        run: |
+          version=$(jq -r .version src-tauri/tauri.conf.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$MIRROR_REPOSITORY/releases/tags/v$version")
+          case "$status" in
+            200)
+              echo "is-new=false" >> "$GITHUB_OUTPUT"
+              echo "v$version 릴리스가 이미 있어 건너뜁니다. 새로 내려면 버전을 올리세요."
+              ;;
+            404) echo "is-new=true" >> "$GITHUB_OUTPUT" ;;
+            *)
+              echo "::error::GitHub 릴리스를 확인하지 못했습니다: HTTP $status"
+              exit 1
+              ;;
+          esac
+
+  release:
+    needs: version
+    if: needs.version.outputs.is-new == 'true'
+    # Mac mini의 host 모드 러너라 Node와 Rust는 그 맥에 설치된 것을 쓴다. Apple Silicon 전용 앱만 나온다.
+    runs-on: macos-arm64
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - name: GitHub 토큰 확인
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::error::저장소 시크릿 MIRROR_GITHUB_TOKEN이 없습니다"
+            exit 1
+          fi
+
+      - uses: actions/checkout@v7
+        with:
+          # 릴리스 노트에 이전 태그부터의 커밋을 적는다.
+          fetch-depth: 0
+
+      - name: 도구 경로와 빌드 캐시 폴더
+        run: |
+          # launchd로 뜬 러너의 PATH에는 rustup의 cargo가 없다.
+          echo "/opt/homebrew/opt/rustup/bin" >> "$GITHUB_PATH"
+          # 작업 폴더가 매번 새로 생기므로 target을 고정 위치에 두어 다시 쓴다.
+          echo "CARGO_TARGET_DIR=$HOME/.cache/ai-talk-ci/target" >> "$GITHUB_ENV"
+
+      - name: 의존성 설치
+        run: npm ci
+
+      - name: 웹 테스트
+        run: npm test
+
+      - name: Rust 테스트
+        working-directory: src-tauri
+        run: cargo test --locked
+
+      - name: 앱 빌드
+        run: npm run tauri build -- --bundles app,dmg
+
+      - name: 릴리스 파일과 노트 준비
+        run: |
+          bundle="$CARGO_TARGET_DIR/release/bundle"
+          out="$RUNNER_TEMP/release-files"
+          rm -rf "$out" && mkdir -p "$out"
+          cp "$bundle/dmg/A.I Talk!_${VERSION}_aarch64.dmg" "$out/A.I.Talk._${VERSION}_aarch64.dmg"
+          tar -czf "$out/A.I.Talk._${VERSION}_aarch64.app.tar.gz" -C "$bundle/macos" "A.I Talk!.app"
+
+          last_tag=$(git tag -l 'v*' --sort=-v:refname | grep -vx "$TAG" | head -1)
+          {
+            cat <<EOF
+          macOS용 A.I Talk! $TAG 입니다(Apple Silicon 전용, Intel 맥은 지원하지 않습니다).
+
+          서명·공증하지 않은 앱이라 처음 열 때 macOS가 막을 수 있습니다.
+          응용 프로그램 폴더로 옮긴 뒤 터미널에서 아래를 한 번 실행하세요.
+
+              xattr -dr com.apple.quarantine "/Applications/A.I Talk!.app"
+
+          ## 변경 사항
+          EOF
+            git log --no-merges --pretty='- %s' "${last_tag:+$last_tag..}$GITHUB_SHA"
+          } > "$RUNNER_TEMP/notes.md"
+
+      # Gitea에 태그를 먼저 만든다. GitHub에만 있는 태그는 푸시 미러가 지운다.
+      - name: Gitea 릴리스 올리기
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          api="$GITHUB_SERVER_URL/api/v1/repos/$GITHUB_REPOSITORY/releases"
+          auth="Authorization: token $TOKEN"
+          # 앞선 실행이 도중에 실패했으면 남은 릴리스를 지우고 다시 만든다(태그는 남는다).
+          old_id=$(curl -sS -H "$auth" "$api/tags/$TAG" | jq -r '.id // empty')
+          if [ -n "$old_id" ]; then
+            curl -sS --fail-with-body -X DELETE -H "$auth" "$api/$old_id"
+          fi
+          id=$(jq -n --arg tag "$TAG" --arg sha "$GITHUB_SHA" --rawfile body "$RUNNER_TEMP/notes.md" \
+              '{tag_name: $tag, target_commitish: $sha, name: "A.I Talk! \($tag)", body: $body}' |
+            curl -sS --fail-with-body -X POST -H "$auth" -H "Content-Type: application/json" -d @- "$api" |
+            jq -er .id)
+          for file in "$RUNNER_TEMP"/release-files/*; do
+            curl -sS --fail-with-body -o /dev/null -X POST -H "$auth" -F "attachment=@$file" "$api/$id/assets?name=$(basename "$file")"
+          done
+
+      - name: GitHub 릴리스 올리기
+        env:
+          GH_TOKEN: ${{ secrets.MIRROR_GITHUB_TOKEN }}
+        run: |
+          # 이 커밋이 아직 미러에 없으면 여기서 실패한다. 미러를 동기화한 뒤 워크플로를 다시 실행한다.
+          gh release create "$TAG" "$RUNNER_TEMP"/release-files/* --repo "$MIRROR_REPOSITORY" \
+            --target "$GITHUB_SHA" --title "A.I Talk! $TAG" --notes-file "$RUNNER_TEMP/notes.md"

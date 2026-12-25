@@ -18,25 +18,24 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  # 러너로 쓰는 맥의 메모리(16GB)에 맞춰 병렬 작업 수를 줄인다.
+  CARGO_BUILD_JOBS: "4"
+
 jobs:
   test:
     # Rust 쪽이 macOS 전용 코드(AppKit)를 쓰므로 macOS에서 돌린다.
-    runs-on: macos-latest
+    # Mac mini의 host 모드 러너라 Node와 Rust는 그 맥에 설치된 것을 쓴다.
+    runs-on: macos-arm64
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: lts/*
-          cache: npm
-
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-
-      - uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: src-tauri -> target
+      - name: 도구 경로와 빌드 캐시 폴더
+        run: |
+          # launchd로 뜬 러너의 PATH에는 rustup의 cargo가 없다.
+          echo "/opt/homebrew/opt/rustup/bin" >> "$GITHUB_PATH"
+          # 작업 폴더가 매번 새로 생기므로 target을 고정 위치에 두어 다시 쓴다.
+          echo "CARGO_TARGET_DIR=$HOME/.cache/ai-talk-ci/target" >> "$GITHUB_ENV"
 
       - name: 의존성 설치
         run: npm ci
