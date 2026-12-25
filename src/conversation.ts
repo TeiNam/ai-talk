@@ -4,6 +4,9 @@ export const LANGUAGES: readonly Language[] = ['en', 'ja', 'ko'];
 /** 저장소 등 밖에서 온 값을 연습 언어로. 모르는 값이면 null. */
 export const toLanguage = (value: string | null | undefined): Language | null =>
   LANGUAGES.find(language => language === value) ?? null;
+
+/** 연습 언어를 두는 저장소 키. 대화 창이 바꾸고 설정 창이 읽는다. */
+export const LANGUAGE_KEY = 'practiceLanguage';
 export type Phase = 'idle' | 'listening' | 'thinking' | 'speaking';
 export type Message = { role: 'user' | 'assistant'; text: string };
 

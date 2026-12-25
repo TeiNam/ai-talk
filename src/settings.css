@@ -180,6 +180,15 @@ code { font-family: ui-monospace, Menlo, monospace; font-size: 0.95em; }
 
 /* ── 목소리 ── */
 .voice-actions { margin-top: 12px; }
+.voice-now { margin-top: 8px; }
+.voice-now .voice-current { flex: 1; }
+.voice-now button { flex: none; }
+/* 계정에 올라가 있는 목소리. 많아도 설정 창을 밀어내지 않게 안에서 스크롤한다. */
+.voice-list { margin: 12px 0 0; padding: 0; list-style: none; max-height: 230px; overflow-y: auto; border-top: 1px solid var(--border); }
+.voice-list li { display: flex; align-items: center; gap: 8px; padding: 8px 2px; border-bottom: 1px solid var(--border); }
+.voice-list .voice-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.voice-list .voice-date { display: block; font-size: 12px; color: var(--muted); }
+.voice-list button { flex: none; }
 .voice-current { margin: 0; font-weight: 500; overflow-wrap: anywhere; }
 
 /* 동의 경고: 노란 띠로 눈에 띄게 하되 본문 글자는 읽기 쉬운 대비를 지킨다. */

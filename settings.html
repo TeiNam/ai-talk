@@ -61,6 +61,7 @@
         <select id="speech-style"></select>
         <label for="speaker-gender">말투 성별</label>
         <select id="speaker-gender"></select>
+        <p id="style-note" class="hint" hidden></p>
         <p class="hint">
           캐릭터가 이 말투와, 고른 성별이 흔히 쓰는 표현(일본어의 1인칭·문말 표현 등)으로 말합니다.
           인사는 지금 시각에 맞춰 합니다(아침에는 Good morning·おはよう, 낮에는 こんにちは). 다음 답변부터 적용됩니다.
@@ -68,8 +69,12 @@
       </div>
 
       <div class="group">
-        <span class="label">목소리</span>
-        <p id="voice-current" class="voice-current"></p>
+        <label for="voice-owner">목소리</label>
+        <select id="voice-owner"></select>
+        <div class="row voice-now">
+          <p id="voice-current" class="voice-current"></p>
+          <button id="voice-listen" type="button">들어보기</button>
+        </div>
         <input id="voice-file" type="file" accept="audio/*,.wav,.mp3,.m4a,.flac,.ogg,.webm,.aac" hidden />
 
         <div class="consent" role="note" aria-labelledby="consent-title">
@@ -90,9 +95,12 @@
         </label>
         <div class="row voice-actions">
           <button id="voice-pick" type="button" class="primary" disabled>목소리 파일 올리기</button>
+          <button id="voice-load" type="button" aria-expanded="false" aria-controls="voice-list">올린 목소리 불러오기</button>
           <button id="voice-reset" type="button" class="quiet">기본 목소리로</button>
         </div>
+        <ul id="voice-list" class="voice-list" aria-label="올린 목소리" hidden></ul>
         <p id="voice-limits" class="hint"></p>
+        <p class="hint">다른 PC에서 올린 목소리도 같은 계정의 API 키를 쓰면 다시 올리지 않고 불러올 수 있습니다.</p>
       </div>
     </section>
 
@@ -294,6 +302,14 @@
           <span>일본어 한자에 읽는 법(후리가나) 표시</span>
         </label>
         <p class="hint">연습 언어가 일본어일 때 대화 상자의 한자 위에 히라가나를 작게 붙입니다. 사전으로 읽는 법을 정해서 가끔 틀릴 수 있습니다.</p>
+      </div>
+
+      <div class="group">
+        <label class="consent-check nudge-toggle">
+          <input id="cost-enabled" type="checkbox" />
+          <span>이번 대화 비용 표시</span>
+        </label>
+        <p class="hint">대화 상자 맨 아래에 음성(Soniox)과 AI(Claude Haiku 5.5)의 추정 비용을 보여 줍니다. 새 대화를 시작하면 0부터 다시 셉니다.</p>
       </div>
 
       <div class="group">

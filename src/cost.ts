@@ -3,6 +3,14 @@
  * 단가 확인: 2026-12-25, soniox.com/pricing, platform.claude.com/docs/en/about-claude/pricing
  */
 export type Cost = { voice: number; ai: number; isVoiceUnknown: boolean; isAiUnknown: boolean };
+
+/** 설정 창이 비용 표시를 켜고 끄면 대화 창에 알리는 이벤트. */
+export const COST_CHANGED = 'cost-changed';
+const COST_KEY = 'costOn';
+/** 대화 창에 비용을 보일지. 기본은 켜짐. 두 창이 같은 저장소를 본다. */
+export const isCostOn = (): boolean => localStorage.getItem(COST_KEY) !== 'off';
+export const storeCostOn = (isOn: boolean): void => localStorage.setItem(COST_KEY, isOn ? 'on' : 'off');
+
 export const NO_COST: Cost = { voice: 0, ai: 0, isVoiceUnknown: false, isAiUnknown: false };
 
 const PER_MILLION = 1 / 1_000_000;

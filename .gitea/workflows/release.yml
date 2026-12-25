@@ -1,6 +1,6 @@
 # main에 머지되면 macOS 앱을 빌드해 Gitea와 GitHub(공개 미러)에 릴리스를 올린다.
 # 푸시 미러는 브랜치와 태그만 옮기고 릴리스는 옮기지 않는다. 앱의 업데이트 확인이 GitHub Releases를 보므로 그쪽에도 만든다.
-# 릴리스는 버전(src-tauri/tauri.conf.json의 version)마다 한 번이다. GitHub에 이미 있는 버전이면 건너뛴다.
+# 릴리스는 버전(package.json의 version)마다 한 번이다. GitHub에 이미 있는 버전이면 건너뛴다.
 # 저장소 시크릿 MIRROR_GITHUB_TOKEN이 필요하다(GitHub 저장소의 Contents 쓰기 권한).
 name: Release macOS app
 
@@ -39,7 +39,7 @@ jobs:
       - id: read
         name: 버전과 기존 릴리스 확인
         run: |
-          version=$(jq -r .version src-tauri/tauri.conf.json)
+          version=$(jq -r .version package.json)
           echo "version=$version" >> "$GITHUB_OUTPUT"
           status=$(curl -sS -o /dev/null -w '%{http_code}' "https://api.github.com/repos/$MIRROR_REPOSITORY/releases/tags/v$version")
           case "$status" in

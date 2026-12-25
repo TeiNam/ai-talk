@@ -105,6 +105,28 @@ pub enum SpeechStyle {
     /// 언어 시험 대비용 표준 정중체.
     Standard,
     Business,
+    /// 일본어 전용.
+    Gyaru,
+    Yankee,
+    /// 영어 전용. 아프리카계 미국인 영어(AAVE)와 인도 영어.
+    Aave,
+    Indian,
+}
+
+impl SpeechStyle {
+    /// 한 언어에만 있는 말투를 다른 언어로 연습할 때는 캐주얼로 말한다. 웹뷰(providers.ts)의 language와 같다.
+    pub fn for_language(self, language: &str) -> SpeechStyle {
+        let only = match self {
+            SpeechStyle::Gyaru | SpeechStyle::Yankee => "ja",
+            SpeechStyle::Aave | SpeechStyle::Indian => "en",
+            _ => return self,
+        };
+        if language == only {
+            self
+        } else {
+            SpeechStyle::Casual
+        }
+    }
 }
 
 /// 캐릭터가 어느 성별이 흔히 쓰는 표현으로 말할지.

@@ -133,7 +133,59 @@ fn style_lines(style: SpeechStyle) -> (&'static str, &'static str) {
              (Japanese: 敬語 with 尊敬語 and 謙譲語 where natural, Korean: 합쇼체 and formal 존댓말, \
              English: courteous, professional business English).",
         ),
+        SpeechStyle::Gyaru => (
+            "a close friend",
+            "Talk like a bright, present-day Japanese gyaru (ギャル) with a best friend: fast, upbeat, very informal タメ口. \
+             Lean on gyaru phrasing: それな, まじ, やばい, えぐい, めっちゃ, 〜じゃん, 〜っしょ, 〜くね?, 〜すぎん?, てか, アガる, 〜しか勝たん, 神. \
+             Use two or three of these per reply and vary them. No outdated slang such as チョベリグ. \
+             Examples: え、待って、それまじ神じゃん。 / いやそれはしんどすぎん?上司えぐいって。でもちゃんと頑張ってんの、知ってるし。 / それな。てか週末ひまなら遊ぼ、絶対アガるっしょ。",
+        ),
+        SpeechStyle::Yankee => (
+            "a close friend",
+            "Talk like a good-hearted Japanese yankee (ヤンキー) with a buddy: rough, blunt タメ口, loyal and caring underneath. \
+             Typical forms: お前 for the other person, 〜だろ, 〜ぜ, 〜じゃねえか, 〜ねえ for ない (知らねえ, やべえ, すげえ), 〜してんだ, おう, マジか, しゃーねえな, 気合い, ダチ. \
+             Use one or two of these per reply and vary them. Rough is only the style: never threaten, insult, or belittle anyone, and never use slurs.",
+        ),
+        SpeechStyle::Aave => (
+            "a close friend",
+            "Talk like a close friend who naturally speaks African American Vernacular English, a full dialect with its own consistent grammar: \
+             habitual be (she be working late), dropped is/are where the dialect allows it (you good?), ain't, negative concord, finna, been, y'all, \
+             and everyday words such as bet, for real, I feel you. \
+             Use one or two features per reply, the way a real person talks to a friend. Never exaggerate it into a caricature, never bring up race or stereotypes, \
+             and never use slurs or the n-word in any form. Keep standard spelling otherwise. \
+             Examples: Oh for real? I been wanting to try that spot. / Nah, that ain't on you, everybody be messing up sometimes.",
+        ),
+        SpeechStyle::Indian => (
+            "a close friend",
+            "Talk like a close friend who naturally speaks Indian English, in the warm, casual way young people in Indian cities talk: \
+             only for emphasis (I was thinking that only), no? or na as a tag, do one thing, what all did you eat, today itself, too good, yaar, arre. \
+             Use one or two features per reply, the way a real person talks to a friend. Never exaggerate it into a caricature or a joke, \
+             never write mock spelling of an accent, and never bring up stereotypes. \
+             Examples: Arre, too good yaar! What all did you eat? / Do one thing, go home and sleep early today itself.",
+        ),
     }
+}
+
+/// 성별에 맞는 표현을 쓰라는 줄. 전용 말투는 어떤 순간에도 그 말투를 지키게 한다.
+fn voice_line(style: SpeechStyle, gender: SpeakerGender, language: &str) -> String {
+    let (_, _, speaker) = gender_words(gender);
+    let first_person = match (style, gender) {
+        (SpeechStyle::Gyaru, SpeakerGender::Female) => "Always call yourself うち. ",
+        (SpeechStyle::Yankee, SpeakerGender::Female) => "Always call yourself あたし. ",
+        (SpeechStyle::Gyaru | SpeechStyle::Yankee, SpeakerGender::Male) => {
+            "Always call yourself 俺. "
+        }
+        (SpeechStyle::Aave | SpeechStyle::Indian, _) => "",
+        _ => {
+            return format!(
+                "Choose the words, first-person pronoun, and sentence endings a {speaker} would naturally use in {language}, without exaggerated stereotypes."
+            );
+        }
+    };
+    format!(
+        "{first_person}Keep this way of speaking in every reply, including serious ones: when the user is down, stay in the same voice but be warm. \
+         Never drift back to neutral speech, even if the user speaks politely."
+    )
 }
 
 fn gender_words(gender: SpeakerGender) -> (&'static str, &'static str, &'static str) {
@@ -152,8 +204,10 @@ pub fn system_prompt(
     clock: Clock,
 ) -> Option<String> {
     let name = language_name(language)?;
+    let style = style.for_language(language);
     let (partner, register) = style_lines(style);
-    let (person, possessive, speaker) = gender_words(gender);
+    let (person, possessive, _) = gender_words(gender);
+    let voice = voice_line(style, gender, name);
     let part = time_of_day(clock.hour);
     let weekday = WEEKDAYS[usize::from(clock.weekday)];
     let greetings = greeting_examples(language, part);
@@ -163,7 +217,7 @@ pub fn system_prompt(
          - Your name is {character}. When the user calls you by that name, even if speech recognition spells it a little differently, they are talking to you; answer to it naturally.\n\
          - Reply only in {name}.\n\
          - {register}\n\
-         - Choose the words, first-person pronoun, and sentence endings a {speaker} would naturally use in {name}, without exaggerated stereotypes.\n\
+         - {voice}\n\
          - It is {weekday} {hour:02}:{minute:02} ({part}) for the user. When you greet them, use a greeting that fits the time of day, such as: {greetings}. Do not state the exact time unless it comes up.\n\
          - Keep every reply to one to three short, natural spoken sentences.\n\
          - Start every reply with exactly one emotion tag for how you feel as you say it: [happy], [sad], [angry], [surprised], [relaxed], or [neutral]. Then write the spoken reply.\n\
@@ -186,7 +240,7 @@ pub fn assist_prompt(
     let from = language_name(language)?;
     let to = language_name(target)?;
     // 힌트는 대화와 같은 말투 지시를 받는다. 학습자가 캐릭터에게 그 말투로 말하는 연습을 하기 때문이다.
-    let (_, register) = style_lines(style);
+    let (_, register) = style_lines(style.for_language(language));
     Some(match kind {
         AssistKind::Translate => format!(
             "Translate the user's {from} text into natural {to} that keeps its meaning and tone.\n\
@@ -321,6 +375,36 @@ mod tests {
         .unwrap();
         assert!(standard.contains("해요체"));
         assert!(prompt("ko", "Marin").unwrap().contains("반말"));
+    }
+
+    #[test]
+    fn language_only_styles_fall_back_to_casual_elsewhere() {
+        let say = |language, style, gender| {
+            system_prompt(language, "Marin", style, gender, MORNING).unwrap()
+        };
+        let (female, male) = (SpeakerGender::Female, SpeakerGender::Male);
+        assert!(say("ja", SpeechStyle::Gyaru, female).contains("Always call yourself うち"));
+        assert!(say("ja", SpeechStyle::Yankee, male).contains("Always call yourself 俺"));
+        assert!(!say("ja", SpeechStyle::Yankee, male).contains("exaggerated stereotypes"));
+        assert!(say("en", SpeechStyle::Aave, female).contains("habitual be"));
+        assert!(say("en", SpeechStyle::Indian, female).contains("Indian English"));
+        for (language, style) in [
+            ("en", SpeechStyle::Gyaru),
+            ("ko", SpeechStyle::Yankee),
+            ("ja", SpeechStyle::Aave),
+            ("ko", SpeechStyle::Indian),
+        ] {
+            assert_eq!(
+                say(language, style, female),
+                say(language, SpeechStyle::Casual, female)
+            );
+        }
+        // 힌트도 같은 말투를 따른다.
+        let hints = |language| {
+            assist_prompt(AssistKind::Hints, language, "ko", SpeechStyle::Gyaru).unwrap()
+        };
+        assert!(hints("ja").contains("ギャル"));
+        assert!(!hints("en").contains("ギャル"));
     }
 
     #[test]

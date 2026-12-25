@@ -149,12 +149,20 @@ export function grokClose(id: number): Promise<void> {
   return invoke('grok_close', { id });
 }
 
-/** 참고 음성을 올려 목소리 ID를 받는다. 이름과 파일 이름은 ASCII여야 한다. */
+/** 헤더에는 ASCII만 실을 수 있어 한글 등을 \u로 바꾼 JSON 문자열로 보낸다. */
+const headerJson = (text: string): string =>
+  JSON.stringify(text).replace(/[^\x20-\x7e]/g, unit => `\\u${unit.charCodeAt(0).toString(16).padStart(4, '0')}`);
+
+/** 참고 음성을 올려 목소리 ID를 받는다. 파일 이름은 ASCII여야 하고, 목소리 이름은 계정 안에서 겹치면 안 된다. */
 export function createVoice(provider: VoiceProvider, name: string, fileName: string, bytes: ArrayBuffer): Promise<string> {
   return invoke('create_voice', bytes, {
-    headers: { 'x-provider': provider, 'x-name': name, 'x-file-name': fileName },
+    headers: { 'x-provider': provider, 'x-name': headerJson(name), 'x-file-name': fileName },
   });
 }
+
+/** 계정에 이미 올라가 있는 목소리. createdAt은 ISO 시각이고 모르면 비어 있다. */
+export type UploadedVoice = { id: string; name: string; createdAt: string };
+export const listVoices = (provider: VoiceProvider): Promise<UploadedVoice[]> => invoke('list_voices', { provider });
 
 export type ModelOption = { id: string; label: string };
 

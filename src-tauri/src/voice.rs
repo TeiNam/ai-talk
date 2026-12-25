@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 use tauri::ipc::{InvokeBody, Request};
 
@@ -17,6 +17,8 @@ const SONIOX_TTS_MODEL: &str = "tts-rt-v2";
 /// 두 프로바이더 한도 중 큰 쪽보다 넉넉하게 막는다. 길이 한도는 웹뷰가 먼저 본다.
 const MAX_CLIP_BYTES: usize = 20 * 1024 * 1024;
 const MAX_NAME_CHARS: usize = 128;
+/// 한 번에 받을 목소리 수. 프로바이더의 보관 한도(Soniox 20개, xAI 30개)보다 넉넉해 한 쪽이면 다 온다.
+const LIST_LIMIT: &str = "100";
 const AUDIO_EXTENSIONS: [&str; 7] = ["wav", "mp3", "m4a", "flac", "ogg", "webm", "aac"];
 const READY_POLL_INTERVAL: Duration = Duration::from_secs(2);
 const READY_POLL_ATTEMPTS: u32 = 30;
@@ -30,18 +32,38 @@ struct SonioxModelStatus {
 #[derive(Deserialize)]
 struct SonioxVoice {
     id: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    created_at: String,
     models: Vec<SonioxModelStatus>,
 }
 
 #[derive(Deserialize)]
 struct GrokVoice {
     voice_id: String,
+    name: Option<String>,
+    created_at: Option<String>,
 }
 
-/// 헤더로 온 업로드 정보. 이름과 파일 이름은 웹뷰가 ASCII로 만들어 보낸다.
+#[derive(Deserialize)]
+struct VoicePage<T> {
+    voices: Vec<T>,
+}
+
+/// 계정에 이미 올라가 있는 목소리. 다른 PC에서 올린 것도 온다.
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UploadedVoice {
+    id: String,
+    name: String,
+    created_at: String,
+}
+
+/// 헤더로 온 업로드 정보. 파일 이름은 웹뷰가 ASCII로 만들어 보낸다.
 struct Upload<'a> {
     provider: VoiceProvider,
-    name: &'a str,
+    name: String,
     file_name: &'a str,
     bytes: &'a [u8],
 }
@@ -52,6 +74,15 @@ fn header<'a>(request: &'a Request<'_>, name: &str) -> Result<&'a str, String> {
         .get(name)
         .and_then(|value| value.to_str().ok())
         .ok_or_else(|| format!("{name} 헤더가 없습니다"))
+}
+
+/// 목소리 이름. 한글이 들어가는데 헤더에는 ASCII만 실을 수 있어, 웹뷰가 \u로 바꾼 JSON 문자열로 보낸다.
+fn parse_voice_name(header: &str) -> Option<String> {
+    let name: String = serde_json::from_str(header).ok()?;
+    let is_valid = !name.trim().is_empty()
+        && name.chars().count() <= MAX_NAME_CHARS
+        && !name.chars().any(char::is_control);
+    is_valid.then_some(name)
 }
 
 fn is_safe_name(name: &str) -> bool {
@@ -74,11 +105,11 @@ fn parse_upload<'a>(request: &'a Request<'_>) -> Result<Upload<'a>, String> {
         "grok" => VoiceProvider::Grok,
         _ => return Err("알 수 없는 음성 프로바이더입니다".to_string()),
     };
-    let name = header(request, "x-name")?;
+    let name = parse_voice_name(header(request, "x-name")?);
     let file_name = header(request, "x-file-name")?;
-    if !is_safe_name(name) || !is_audio_file_name(file_name) {
+    let Some(name) = name.filter(|_| is_audio_file_name(file_name)) else {
         return Err("목소리 이름이나 파일 형식이 올바르지 않습니다".to_string());
-    }
+    };
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err("음성 파일은 바이트로 보내야 합니다".to_string());
     };
@@ -97,7 +128,7 @@ fn form(upload: &Upload<'_>) -> reqwest::multipart::Form {
     let file = reqwest::multipart::Part::bytes(upload.bytes.to_vec())
         .file_name(upload.file_name.to_string());
     reqwest::multipart::Form::new()
-        .text("name", upload.name.to_string())
+        .text("name", upload.name.clone())
         .part("file", file)
 }
 
@@ -181,6 +212,80 @@ async fn create_grok(
     Ok(created.voice_id)
 }
 
+fn voice_key(state: &AppState, provider: VoiceProvider) -> Result<String, String> {
+    state.secret(provider.secret_name()).ok_or_else(|| {
+        format!(
+            "상단 메뉴의 설정에서 {} API 키를 입력하세요",
+            provider.label()
+        )
+    })
+}
+
+/// 대화에 바로 쓸 수 있는 목소리만 남긴다.
+fn usable_soniox(page: VoicePage<SonioxVoice>) -> Vec<UploadedVoice> {
+    page.voices
+        .into_iter()
+        .filter(|voice| soniox_ready(voice) == Ok(true))
+        .map(|voice| UploadedVoice {
+            id: voice.id,
+            name: voice.name,
+            created_at: voice.created_at,
+        })
+        .collect()
+}
+
+fn usable_grok(page: VoicePage<GrokVoice>) -> Vec<UploadedVoice> {
+    page.voices
+        .into_iter()
+        .map(|voice| UploadedVoice {
+            id: voice.voice_id,
+            name: voice.name.unwrap_or_default(),
+            created_at: voice.created_at.unwrap_or_default(),
+        })
+        .collect()
+}
+
+async fn fetch_voices<T: serde::de::DeserializeOwned>(
+    url: &str,
+    key: &str,
+    label: &str,
+) -> Result<VoicePage<T>, String> {
+    let response = crate::net::client()
+        .get(format!("{url}?limit={LIST_LIMIT}"))
+        .bearer_auth(key)
+        .send()
+        .await
+        .map_err(|e| format!("{label} 목소리 목록 요청 실패: {}", e.without_url()))?;
+    if !response.status().is_success() {
+        return Err(format!(
+            "{label} 목소리 목록 요청 실패: HTTP {}",
+            response.status().as_u16()
+        ));
+    }
+    response
+        .json()
+        .await
+        .map_err(|_| format!("{label} 응답을 읽을 수 없습니다"))
+}
+
+/// 이 API 키의 계정에 올라가 있는 목소리 목록.
+#[tauri::command]
+pub async fn list_voices(
+    provider: VoiceProvider,
+    state: State<'_, AppState>,
+) -> Result<Vec<UploadedVoice>, String> {
+    let key = voice_key(&state, provider)?;
+    let label = provider.label();
+    match provider {
+        VoiceProvider::Soniox => fetch_voices(SONIOX_VOICES_URL, &key, label)
+            .await
+            .map(usable_soniox),
+        VoiceProvider::Grok => fetch_voices(GROK_VOICES_URL, &key, label)
+            .await
+            .map(usable_grok),
+    }
+}
+
 /// 참고 음성을 올려 목소리 ID를 돌려준다. 본문은 파일 바이트, 나머지는 헤더로 온다.
 #[tauri::command]
 pub async fn create_voice(
@@ -189,12 +294,7 @@ pub async fn create_voice(
 ) -> Result<String, String> {
     let upload = parse_upload(&request)?;
     let provider = upload.provider;
-    let key = state.secret(provider.secret_name()).ok_or_else(|| {
-        format!(
-            "상단 메뉴의 설정에서 {} API 키를 입력하세요",
-            provider.label()
-        )
-    })?;
+    let key = voice_key(&state, provider)?;
     let client = crate::net::client();
     match provider {
         VoiceProvider::Soniox => create_soniox(&client, &key, &upload).await,
@@ -209,6 +309,8 @@ mod tests {
     fn soniox(status: &str) -> SonioxVoice {
         SonioxVoice {
             id: "v".into(),
+            name: "마린".into(),
+            created_at: "2026-12-08T01:11:39Z".into(),
             models: vec![SonioxModelStatus {
                 model: SONIOX_TTS_MODEL.into(),
                 status: status.into(),
@@ -233,11 +335,37 @@ mod tests {
     }
 
     #[test]
-    fn voice_names_are_ascii_only() {
-        assert!(is_safe_name("talk-with-ai-1234"));
-        assert!(!is_safe_name(""));
-        assert!(!is_safe_name("마린"));
-        assert!(!is_safe_name(&"a".repeat(MAX_NAME_CHARS + 1)));
+    fn voice_names_arrive_as_escaped_json() {
+        assert_eq!(
+            parse_voice_name(r#""\ub9c8\ub9b0 #1a2b""#).as_deref(),
+            Some("마린 #1a2b")
+        );
+        for bad in ["마린", "\"\"", r#""a\nb""#, "{}"] {
+            assert_eq!(parse_voice_name(bad), None, "{bad}");
+        }
+        let long = format!("\"{}\"", "a".repeat(MAX_NAME_CHARS + 1));
+        assert_eq!(parse_voice_name(&long), None);
+    }
+
+    #[test]
+    fn only_voices_ready_for_the_tts_model_are_listed() {
+        let page = VoicePage {
+            voices: vec![soniox("ready"), soniox("processing"), soniox("failed")],
+        };
+        let expected = UploadedVoice {
+            id: "v".into(),
+            name: "마린".into(),
+            created_at: "2026-12-08T01:11:39Z".into(),
+        };
+        assert_eq!(usable_soniox(page), vec![expected]);
+    }
+
+    #[test]
+    fn grok_voices_may_have_no_name() {
+        let page = serde_json::from_str(r#"{"voices":[{"voice_id":"nlbqfwie","name":null}]}"#);
+        let voices = usable_grok(page.unwrap());
+        assert_eq!(voices[0].id, "nlbqfwie");
+        assert_eq!(voices[0].name, "");
     }
 
     #[test]
@@ -246,8 +374,8 @@ mod tests {
         assert_eq!(soniox_ready(&soniox("processing")), Ok(false));
         assert!(soniox_ready(&soniox("failed")).is_err());
         let other_model = SonioxVoice {
-            id: "v".into(),
             models: vec![],
+            ..soniox("ready")
         };
         assert_eq!(soniox_ready(&other_model), Ok(false));
     }

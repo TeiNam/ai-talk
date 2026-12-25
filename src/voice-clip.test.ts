@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest';
 import { voiceProviderInfo } from './providers';
-import { clipDurationProblem, clipFileProblem, clipUploadName } from './voice-clip';
+import { clipDurationProblem, clipFileProblem, clipUploadName, uploadedVoiceLabel, voiceUploadName } from './voice-clip';
 
 const soniox = voiceProviderInfo('soniox');
 const grok = voiceProviderInfo('grok');
@@ -22,4 +22,16 @@ test('녹음 길이 한도는 프로바이더마다 다르다', () => {
 
 test('올릴 파일 이름은 ASCII로 만든다', () => {
   expect(clipUploadName('마린 목소리.MP3')).toBe('reference.mp3');
+});
+
+test('올릴 때 붙인 이름을 목록에서 알아볼 수 있다', () => {
+  const name = voiceUploadName('마린', 'marin.mp3', '1a2b');
+  expect(name).toBe('마린 · marin.mp3 #1a2b');
+  expect(uploadedVoiceLabel(name)).toBe('마린 · marin.mp3');
+  expect(voiceUploadName('마린', 'a'.repeat(300), '1a2b').length).toBeLessThanOrEqual(128);
+});
+
+test('예전에 임의로 붙인 이름과 빈 이름은 이름 없는 목소리로 보인다', () => {
+  expect(uploadedVoiceLabel('talk-with-ai-584cd07f-2eb3-4b8b-aa43-315519a8391f')).toBe('이름 없는 목소리');
+  expect(uploadedVoiceLabel('')).toBe('이름 없는 목소리');
 });

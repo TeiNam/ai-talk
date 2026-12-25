@@ -5,33 +5,36 @@ import {
   storedTheme, storeLayout, storeTheme, THEMES, type DialogueLayout,
 } from './appearance';
 import {
-  canChooseOutput, DEVICES_CHANGED, listDevices, storedInputId, storedOutputId, storeInputId, storeOutputId,
+  canChooseOutput, DEVICES_CHANGED, listDevices, routeOutput, storedInputId, storedOutputId, storeInputId, storeOutputId,
   type AudioDevice,
 } from './devices';
 import { ASSIST_CHANGED, isHintsOn, storeHints, storeTranslateTarget, translateTarget } from './assist';
-import { toLanguage } from './conversation';
+import { COST_CHANGED, isCostOn, storeCostOn } from './cost';
 import { FURIGANA_CHANGED, isFuriganaOn, storeFurigana } from './furigana';
 import { DEFAULT_SPEED, MAX_SPEED, MIN_SPEED, SPEED_STEP, storedSpeed, storeSpeed } from './speed';
 import { NUDGE_CHANGED, nudgeMinutesFrom, storedNudgeMinutes, storeNudgeMinutes } from './nudge';
 import {
   addCharacter, avatarFileProblem, characterVoice, currentCharacterId, DEFAULT_CHARACTER_ID, listCharacters,
-  removeCharacter, selectCharacter, selectedCharacterId, setCharacterVoice,
+  removeCharacter, selectCharacter, selectedCharacterId, setCharacterVoice, styleVoiceOwner,
 } from './avatar-store';
 import {
-  checkUpdate, createVoice, errorMessage, getSettings, openAboutLink, openMicrophoneSettings, openReleasePage, listModels, reportError, saveSettings, searchPlaces, setSecret,
-  type AboutLink, type ModelOption,
+  checkUpdate, createVoice, errorMessage, getSettings, openAboutLink, openMicrophoneSettings, openReleasePage, listModels, listVoices, reportError, saveSettings, searchPlaces, setSecret,
+  type AboutLink, type ModelOption, type UploadedVoice,
 } from './backend';
 import {
   CHARACTER_CHANGED, DEFAULT_CHARACTER_NAME, defaultCharacter, describeAvatar, NAME_CHANGED, storedName, storeName,
 } from './character';
 import { cleanName } from './format';
-import { LANGUAGES, type Language } from './conversation';
+import { LANGUAGE_KEY, LANGUAGES, toLanguage, type Language } from './conversation';
+import { createPlayer, SAMPLE_RATE } from './player';
+import type { Speaker } from './soniox';
 import { storedUserName, storeUserName } from './user-name';
 import {
-  providerInfo, PROVIDERS, SPEAKER_GENDERS, SPEECH_STYLES, VOICE_PROVIDERS, voiceProviderInfo, type Provider,
+  defaultStyleVoice, onlyStyle, providerInfo, PROVIDERS, SPEAKER_GENDERS, SPEECH_STYLES, VOICE_PROVIDERS, voiceProviderInfo, type Provider,
   type AppIcon, type Place, type Settings, type SpeakerGender, type SpeechStyle, type VoiceProvider,
 } from './providers';
-import { clipDurationProblem, clipFileProblem, clipUploadName } from './voice-clip';
+import { previewVoice, voiceForStyle } from './voice';
+import { clipDurationProblem, clipFileProblem, clipUploadName, uploadedVoiceLabel, voiceUploadName } from './voice-clip';
 
 const TABS = ['character', 'voice', 'model', 'display', 'about'] as const;
 /** 기본 캐릭터 카드의 라디오 값. 등록한 캐릭터는 UUID를 쓴다. */
@@ -58,11 +61,16 @@ const dom = {
   voiceKeyState: element<HTMLParagraphElement>('voice-key-state'),
   voiceKeyHint: element<HTMLParagraphElement>('voice-key-hint'),
   voiceCurrent: element<HTMLParagraphElement>('voice-current'),
+  voiceOwner: element<HTMLSelectElement>('voice-owner'),
+  voiceListen: element<HTMLButtonElement>('voice-listen'),
   speechStyle: element<HTMLSelectElement>('speech-style'),
   speakerGender: element<HTMLSelectElement>('speaker-gender'),
+  styleNote: element<HTMLParagraphElement>('style-note'),
   voiceFile: element<HTMLInputElement>('voice-file'),
   voicePick: element<HTMLButtonElement>('voice-pick'),
   voiceReset: element<HTMLButtonElement>('voice-reset'),
+  voiceLoad: element<HTMLButtonElement>('voice-load'),
+  voiceList: element<HTMLUListElement>('voice-list'),
   voiceLimits: element<HTMLParagraphElement>('voice-limits'),
   voiceConsent: element<HTMLInputElement>('voice-consent'),
   themeList: element<HTMLDivElement>('theme-list'),
@@ -80,6 +88,7 @@ const dom = {
   layoutReset: element<HTMLButtonElement>('layout-reset'),
   nudgeEnabled: element<HTMLInputElement>('nudge-enabled'),
   furiganaEnabled: element<HTMLInputElement>('furigana-enabled'),
+  costEnabled: element<HTMLInputElement>('cost-enabled'),
   weatherEnabled: element<HTMLInputElement>('weather-enabled'),
   translateTarget: element<HTMLSelectElement>('translate-target'),
   hintsEnabled: element<HTMLInputElement>('hints-enabled'),
@@ -382,6 +391,22 @@ const showSpeechStyle = () => {
   if (!settings) return;
   dom.speechStyle.value = settings.speechStyle;
   dom.speakerGender.value = settings.speakerGender;
+  showStyleNote();
+};
+
+const ONLY_LANGUAGE_NAMES: Partial<Record<Language, string>> = { ja: '일본어', en: '영어' };
+const RUDE_STYLES: SpeechStyle[] = ['gyaru', 'yankee'];
+
+/** 전용 말투를 골랐으면 언제 쓰이는지 알린다. */
+const showStyleNote = () => {
+  const only = settings && onlyStyle(settings.speechStyle);
+  dom.styleNote.hidden = !only;
+  if (!settings || !only) return;
+  dom.styleNote.textContent = [
+    `${ONLY_LANGUAGE_NAMES[only.language]}로 연습할 때만 이 말투와 전용 목소리를 쓰고, 다른 언어에서는 캐주얼로 말합니다.`,
+    '전용 목소리는 아래 목소리 칸에서 바꿀 수 있습니다.',
+    RUDE_STYLES.includes(settings.speechStyle) ? '친한 사이에서만 쓰는 말투라 윗사람이나 직장에서 쓰면 무례하게 들립니다.' : '',
+  ].join(' ').trim();
 };
 
 const saveSpeechStyle = async () => {
@@ -390,6 +415,9 @@ const saveSpeechStyle = async () => {
   const speakerGender = dom.speakerGender.value as SpeakerGender;
   try {
     await saveChange(current => ({ ...current, speechStyle, speakerGender }));
+    showStyleNote();
+    dom.voiceOwner.value = onlyStyle(speechStyle) ? speechStyle : ''; // 고른 말투의 목소리를 바로 바꿀 수 있게 맞춘다.
+    await showVoice();
     say('대화 스타일을 바꿨습니다. 다음 답변부터 적용됩니다.');
   } catch (error) {
     showSpeechStyle();
@@ -429,16 +457,147 @@ dom.voiceProvider.addEventListener('change', async () => {
   }
 });
 
-/** 고른 캐릭터가 지금 음성 프로바이더에서 쓰는 목소리를 보여 준다. */
+/** 목소리를 정할 전용 말투. null이면 캐릭터의 목소리를 정한다. */
+const ownerStyle = (): SpeechStyle | null => SPEECH_STYLES.find(({ id }) => id === dom.voiceOwner.value)?.id ?? null;
+const voiceOwnerId = async (): Promise<string> => {
+  const style = ownerStyle();
+  return style ? styleVoiceOwner(style) : currentCharacterId();
+};
+/** 말투 이름만. 설명은 뺀다. */
+const styleName = (label: string) => label.split(' — ')[0] ?? label;
+
+dom.voiceOwner.addEventListener('change', () => {
+  showVoice().catch((error: unknown) => failed('목소리를 읽지 못했습니다', error));
+});
+dom.voiceListen.addEventListener('click', () => {
+  if (!settings) return;
+  const style = ownerStyle();
+  const language = (style && onlyStyle(style)?.language) ?? toLanguage(localStorage.getItem(LANGUAGE_KEY)) ?? 'en';
+  playPreview(settings.voiceProvider, voiceForStyle(settings, style), language, dom.voiceListen);
+});
+
+/** 고른 캐릭터나 전용 말투가 지금 음성 프로바이더에서 쓰는 목소리를 보여 준다. */
 const showVoice = async () => {
   const info = voiceProviderInfo(currentVoiceProvider());
-  const voice = await characterVoice(await currentCharacterId(), info.id);
-  const name = dom.characterName.value || DEFAULT_CHARACTER_NAME;
+  const style = ownerStyle();
+  const voice = await characterVoice(await voiceOwnerId(), info.id);
+  const preset = style ? defaultStyleVoice(style, info.id, settings?.speakerGender ?? 'female') : info.defaultVoice;
   dom.voiceCurrent.textContent = voice
-    ? `${name} · 등록한 목소리: ${voice.fileName} (${info.label})`
-    : `${name} · ${info.label} 기본 목소리(${info.defaultVoice})`;
+    ? `등록한 목소리: ${voice.fileName} (${info.label})`
+    : preset ? `${info.label} 기본 목소리(${preset})` : '캐릭터의 목소리를 함께 씁니다';
   dom.voiceReset.hidden = !voice;
+  closeVoiceList(); // 캐릭터나 프로바이더가 바뀌었을 수 있다.
 };
+
+// ── 올린 목소리 불러오기 ── 목소리는 프로바이더 계정에 있어, 다른 PC에서 올린 것도 다시 올리지 않고 쓴다.
+let stopPreview: () => void = () => {};
+
+const closeVoiceList = () => {
+  stopPreview();
+  dom.voiceList.hidden = true;
+  dom.voiceList.replaceChildren();
+  dom.voiceLoad.setAttribute('aria-expanded', 'false');
+};
+
+/** 짧은 문장을 읽어 준다. 듣는 중에 다시 누르거나 다른 목소리를 누르면 멈춘다. */
+const playPreview = (
+  provider: VoiceProvider, voice: string | Promise<string>, language: Language, button: HTMLButtonElement,
+) => {
+  const isPlaying = button.dataset.playing === 'true';
+  stopPreview();
+  if (isPlaying) return;
+  // 사용자 클릭 안에서 만들어야 소리가 난다.
+  const audio = new AudioContext({ sampleRate: SAMPLE_RATE });
+  routeOutput(audio).catch((error: unknown) => reportError('고른 스피커로 바꾸지 못했습니다', error));
+  let speaker: Speaker | null = null;
+  let isStopped = false;
+  const stop = () => {
+    if (isStopped) return;
+    isStopped = true;
+    player.stop();
+    speaker?.cancel();
+    audio.close().catch((error: unknown) => reportError('오디오 종료 실패', error));
+    button.dataset.playing = 'false';
+    button.textContent = '들어보기';
+  };
+  const fail = (error: unknown) => {
+    if (isStopped) return;
+    stop();
+    failed('목소리를 들려주지 못했습니다', error);
+  };
+  const player = createPlayer(audio, { onLevel: () => {}, onStarted: () => {}, onEnded: stop });
+  stopPreview = stop;
+  button.dataset.playing = 'true';
+  button.textContent = '멈추기';
+  Promise.resolve(voice).then(voiceId => previewVoice(provider, voiceId, language, {
+    onAudio: pcm => player.enqueue(pcm),
+    onAudioEnd: () => player.finish(),
+    onError: fail,
+  })).then(connected => {
+    speaker = connected;
+    if (isStopped) connected.cancel();
+  }).catch(fail);
+};
+
+const voiceItem = (provider: VoiceProvider, owner: string, usedId: string | undefined, voice: UploadedVoice) => {
+  const label = uploadedVoiceLabel(voice.name);
+  const created = new Date(voice.createdAt);
+  const date = Number.isNaN(created.getTime())
+    ? ''
+    : `${created.toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })} 등록`;
+  const isUsed = voice.id === usedId;
+  const name = Object.assign(document.createElement('span'), { className: 'voice-name', textContent: label });
+  name.append(Object.assign(document.createElement('span'), { className: 'voice-date', textContent: date }));
+  const button = (text: string) => {
+    const made = Object.assign(document.createElement('button'), { type: 'button', textContent: text });
+    made.setAttribute('aria-description', `${label} ${date}`); // 같은 이름의 버튼이 줄마다 있어 어느 목소리인지 알린다.
+    return made;
+  };
+  const listen = button('들어보기');
+  listen.addEventListener('click', () => {
+    playPreview(provider, voice.id, toLanguage(localStorage.getItem(LANGUAGE_KEY)) ?? 'en', listen);
+  });
+  const choose = button(isUsed ? '사용 중' : '선택');
+  choose.disabled = isUsed;
+  choose.addEventListener('click', async () => {
+    try {
+      await setCharacterVoice(owner, provider, { id: voice.id, fileName: label });
+      await showVoice();
+      say('목소리를 바꿨습니다. 다음 답변부터 이 목소리로 말합니다.');
+    } catch (error) {
+      failed('목소리를 바꾸지 못했습니다', error);
+    }
+  });
+  const item = document.createElement('li');
+  item.append(name, listen, choose);
+  return item;
+};
+
+dom.voiceLoad.addEventListener('click', async () => {
+  if (!dom.voiceList.hidden) {
+    closeVoiceList();
+    return;
+  }
+  const info = voiceProviderInfo(currentVoiceProvider());
+  dom.voiceLoad.disabled = true;
+  try {
+    const [voices, owner] = await Promise.all([listVoices(info.id), voiceOwnerId()]);
+    const used = await characterVoice(owner, info.id);
+    // 기다리는 사이 프로바이더나 캐릭터·말투를 바꿨으면 엉뚱한 목소리를 연결하지 않게 버린다.
+    if (info.id !== currentVoiceProvider() || owner !== (await voiceOwnerId())) return;
+    if (voices.length === 0) {
+      say(`${info.label} 계정에 올린 목소리가 없습니다.`);
+      return;
+    }
+    dom.voiceList.replaceChildren(...voices.map(voice => voiceItem(info.id, owner, used?.id, voice)));
+    dom.voiceList.hidden = false;
+    dom.voiceLoad.setAttribute('aria-expanded', 'true');
+  } catch (error) {
+    failed('올린 목소리를 불러오지 못했습니다', error);
+  } finally {
+    dom.voiceLoad.disabled = false;
+  }
+});
 
 // 동의를 확인해야 올릴 수 있다.
 dom.voiceConsent.addEventListener('change', () => {
@@ -478,9 +637,15 @@ dom.voiceFile.addEventListener('change', async () => {
       return;
     }
     say(`${info.label}에 목소리를 만드는 중… (최대 1분 정도 걸립니다)`);
-    const characterId = await currentCharacterId();
-    const voiceId = await createVoice(info.id, `talk-with-ai-${crypto.randomUUID()}`, clipUploadName(file.name), bytes);
-    await setCharacterVoice(characterId, info.id, { id: voiceId, fileName: file.name });
+    const owner = await voiceOwnerId();
+    const ownerName = ownerStyle() ? dom.voiceOwner.selectedOptions[0]?.text : dom.characterName.value;
+    const voiceId = await createVoice(
+      info.id,
+      voiceUploadName(ownerName || DEFAULT_CHARACTER_NAME, file.name, crypto.randomUUID().slice(0, 4)),
+      clipUploadName(file.name),
+      bytes,
+    );
+    await setCharacterVoice(owner, info.id, { id: voiceId, fileName: file.name });
     dom.voiceConsent.checked = false; // 다음 파일도 다시 확인하게 한다.
     await showVoice();
     say('목소리를 등록했습니다. 다음 답변부터 이 목소리로 말합니다.');
@@ -493,7 +658,7 @@ dom.voiceFile.addEventListener('change', async () => {
 
 dom.voiceReset.addEventListener('click', async () => {
   try {
-    await setCharacterVoice(await currentCharacterId(), currentVoiceProvider(), null);
+    await setCharacterVoice(await voiceOwnerId(), currentVoiceProvider(), null);
     await showVoice();
     say('기본 목소리로 돌아갔습니다.');
   } catch (error) {
@@ -858,6 +1023,13 @@ dom.furiganaEnabled.addEventListener('change', () => {
   say(dom.furiganaEnabled.checked ? '일본어 한자에 읽는 법을 붙입니다.' : '후리가나를 껐습니다.');
 });
 
+dom.costEnabled.checked = isCostOn();
+dom.costEnabled.addEventListener('change', () => {
+  storeCostOn(dom.costEnabled.checked);
+  void tellWidget(COST_CHANGED);
+  say(dom.costEnabled.checked ? '대화 상자에 이번 대화 비용을 보여 줍니다.' : '비용 표시를 껐습니다.');
+});
+
 // ── 먼저 말 걸기 ──
 /** 처음 켤 때 넣어 두는 간격(분). */
 const DEFAULT_NUDGE_MINUTES = 30;
@@ -971,7 +1143,18 @@ const load = async () => {
 dom.provider.replaceChildren(
   ...PROVIDERS.map(provider => new Option(provider.label, provider.id)),
 );
-dom.speechStyle.replaceChildren(...SPEECH_STYLES.map(({ id, label }) => new Option(label, id)));
+const styleOptions = (language?: Language) =>
+  SPEECH_STYLES.filter(({ only }) => only?.language === language).map(({ id, label }) => new Option(label, id));
+const styleGroup = (label: string, language: Language) => {
+  const group = Object.assign(document.createElement('optgroup'), { label });
+  group.append(...styleOptions(language));
+  return group;
+};
+dom.speechStyle.replaceChildren(...styleOptions(), styleGroup('일본어 전용', 'ja'), styleGroup('영어 전용', 'en'));
+dom.voiceOwner.replaceChildren(
+  new Option('캐릭터', ''),
+  ...SPEECH_STYLES.filter(({ only }) => only).map(({ id, label }) => new Option(`${styleName(label)} 전용`, id)),
+);
 dom.speakerGender.replaceChildren(...SPEAKER_GENDERS.map(({ id, label }) => new Option(label, id)));
 dom.voiceProvider.replaceChildren(
   ...VOICE_PROVIDERS.map(({ id, label }) => new Option(id === 'soniox' ? `${label} (기본)` : label, id)),

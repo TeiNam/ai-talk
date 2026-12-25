@@ -10,7 +10,7 @@ import {
 } from './backend';
 import { CONVERSATIONS_CHANGED, CURRENT_SESSION_KEY } from './history-events';
 import {
-  canNudge, initialState, reduce, shouldInterrupt, toLanguage, type Event, type Language, type Message, type State,
+  canNudge, initialState, reduce, shouldInterrupt, LANGUAGE_KEY, toLanguage, type Event, type Language, type Message, type State,
 } from './conversation';
 import { emit } from '@tauri-apps/api/event';
 import {
@@ -31,7 +31,7 @@ import { isNudgeDue, NUDGE_CHANGED, nudgeMessages, storedNudgeMinutes } from './
 import { createPlayer, SAMPLE_RATE, type Player, type PlayerHandlers } from './player';
 import { startMicMeter, type MicMeter } from './mic-level';
 import type { Listener, Speaker, SpeakHandlers, Timestamps } from './soniox';
-import { costText, resetCost, watchCost } from './cost';
+import { COST_CHANGED, costText, isCostOn, resetCost, watchCost } from './cost';
 import { startListening, startSpeaking, warmVoice } from './voice';
 
 const element = <T extends HTMLElement>(id: string): T => {
@@ -93,7 +93,6 @@ let reply: Reply | null = null;
 // 지금 캐릭터의 원래 이름과, 화면·AI·기록에 실제로 쓰는 이름(설정에서 바꿀 수 있다).
 let defaultName = DEFAULT_CHARACTER_NAME;
 let characterName = DEFAULT_CHARACTER_NAME;
-const LANGUAGE_KEY = 'practiceLanguage';
 /** 연습 언어. 지구본 버튼으로 바꾸고, 다음에 켜면 마지막으로 고른 언어로 시작한다(처음이면 영어). */
 let language: Language = toLanguage(localStorage.getItem(LANGUAGE_KEY)) ?? 'en';
 // 설정이 덜 돼서 대화를 시작할 수 없는 이유. 준비됐으면 null.
@@ -868,6 +867,15 @@ subscribe(ASSIST_CHANGED, () => {
 });
 applyTranslateMode();
 applyRubyMode();
+
+/** 비용 줄을 보이거나 숨기고, 바뀐 높이에 창을 맞춘다. 숨겨도 셈은 계속한다. */
+const applyCostMode = () => {
+  if (dom.cost.hidden !== isCostOn()) return;
+  dom.cost.hidden = !isCostOn();
+  showLayout(storedLayout(), true);
+};
+subscribe(COST_CHANGED, applyCostMode);
+applyCostMode();
 
 // 오른쪽 아래 손잡이: 오른쪽으로 끌면 넓어지고, 아래로 끌면 위쪽으로 줄이 는다.
 dom.resizeGrip.addEventListener('pointerdown', event => {

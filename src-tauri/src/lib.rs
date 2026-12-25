@@ -327,6 +327,7 @@ pub fn run() {
             grok::grok_send_audio,
             grok::grok_close,
             voice::create_voice,
+            voice::list_voices,
             models::list_models,
             furigana::furigana,
             weather::search_places,

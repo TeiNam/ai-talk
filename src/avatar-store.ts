@@ -1,6 +1,6 @@
 import { reportError } from './backend';
 import { describeAvatar } from './character';
-import type { VoiceProvider } from './providers';
+import type { SpeechStyle, VoiceProvider } from './providers';
 
 /** Mesh Avatar Studio의 가져오기 한도와 같다. */
 export const MAX_AVATAR_BYTES = 128 * 1024 * 1024;
@@ -115,13 +115,16 @@ export async function loadSavedAvatar(): Promise<Blob | null> {
   return characters.find(character => character.id === id)?.file ?? null;
 }
 
-// ── 캐릭터 목소리 ── 캐릭터 id → 프로바이더별로 등록한 목소리. 목소리 ID는 프로바이더마다 다르다.
+// ── 캐릭터 목소리 ── 주인(캐릭터 id 또는 전용 말투) → 프로바이더별로 등록한 목소리. 목소리 ID는 프로바이더마다 다르다.
 
 /** 등록한 목소리. fileName은 화면에 보여 주기 위한 원래 파일 이름이다. */
 export interface CharacterVoice {
   id: string;
   fileName: string;
 }
+
+/** 전용 말투(갸루 등)에 따로 지정한 목소리의 주인 id. 캐릭터 id(UUID, default)와 겹치지 않는다. */
+export const styleVoiceOwner = (style: SpeechStyle): string => `style:${style}`;
 
 type VoiceMap = Record<string, Partial<Record<VoiceProvider, CharacterVoice>>>;
 
@@ -130,9 +133,9 @@ const storedVoices = async (): Promise<VoiceMap> => {
   return typeof saved === 'object' && saved !== null ? (saved as VoiceMap) : {};
 };
 
-/** 캐릭터가 이 프로바이더에 등록한 목소리. 없으면 null. */
-export async function characterVoice(characterId: string, provider: VoiceProvider): Promise<CharacterVoice | null> {
-  const voice = (await storedVoices())[characterId]?.[provider];
+/** 이 주인이 프로바이더에 등록한 목소리. 없으면 null. */
+export async function characterVoice(owner: string, provider: VoiceProvider): Promise<CharacterVoice | null> {
+  const voice = (await storedVoices())[owner]?.[provider];
   return voice && typeof voice.id === 'string' ? voice : null;
 }
 
