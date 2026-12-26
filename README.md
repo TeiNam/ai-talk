@@ -20,6 +20,8 @@
 
 **English** · [한국어](README.ko.md) · [日本語](README.ja.md)
 
+<img src="docs/assets/demo.gif" alt="Scripted example in the app: the user says they went hiking, Miko answers with moving lips, a Korean translation appears under the reply, and three reply suggestions pop up" width="800">
+
 </div>
 
 A.I Talk! puts a character on your desktop that you talk to out loud. It listens, answers in its own voice with moving lips and changing expressions, and shows every line as text.
