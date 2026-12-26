@@ -1,0 +1,130 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "One turn of conversation, then the review",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "workflow.en.html",
+    "locale": "en"
+  },
+  "lanes": [
+    {
+      "id": "a",
+      "label": "Talking"
+    },
+    {
+      "id": "b",
+      "label": "Afterwards"
+    }
+  ],
+  "mainPath": [
+    "speak",
+    "hear",
+    "reply",
+    "voice",
+    "log"
+  ],
+  "nodes": [
+    {
+      "id": "speak",
+      "lane": "a",
+      "col": 0,
+      "type": "external",
+      "icon": "person",
+      "label": "You speak",
+      "sublabel": "mic stays on"
+    },
+    {
+      "id": "hear",
+      "lane": "a",
+      "col": 1,
+      "type": "frontend",
+      "icon": "cloud",
+      "label": "Transcript",
+      "sublabel": "Soniox or xAI Grok"
+    },
+    {
+      "id": "reply",
+      "lane": "a",
+      "col": 2,
+      "type": "backend",
+      "icon": "cloud",
+      "label": "AI replies",
+      "sublabel": "the model you chose"
+    },
+    {
+      "id": "voice",
+      "lane": "a",
+      "col": 3,
+      "type": "frontend",
+      "icon": "frontend",
+      "label": "Talks back",
+      "sublabel": "voice, lips, face"
+    },
+    {
+      "id": "log",
+      "lane": "b",
+      "col": 3,
+      "type": "database",
+      "icon": "database",
+      "label": "Chat saved",
+      "sublabel": "14 days, on Mac"
+    },
+    {
+      "id": "review",
+      "lane": "b",
+      "col": 2,
+      "type": "backend",
+      "icon": "success",
+      "label": "AI review",
+      "sublabel": "grammar, wording"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "speak",
+      "to": "hear"
+    },
+    {
+      "id": "e2",
+      "from": "hear",
+      "to": "reply"
+    },
+    {
+      "id": "e3",
+      "from": "reply",
+      "to": "voice"
+    },
+    {
+      "id": "e4",
+      "from": "voice",
+      "to": "speak",
+      "label": "next turn",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "e5",
+      "from": "voice",
+      "to": "log"
+    },
+    {
+      "id": "e6",
+      "from": "log",
+      "to": "review",
+      "label": "press Review"
+    },
+    {
+      "id": "e7",
+      "from": "review",
+      "to": "speak",
+      "label": "practice again",
+      "role": "return",
+      "variant": "dashed"
+    }
+  ]
+}

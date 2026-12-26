@@ -1,0 +1,129 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "会話の1ターンと復習",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "workflow.ja.html"
+  },
+  "lanes": [
+    {
+      "id": "a",
+      "label": "会話"
+    },
+    {
+      "id": "b",
+      "label": "会話のあと"
+    }
+  ],
+  "mainPath": [
+    "speak",
+    "hear",
+    "reply",
+    "voice",
+    "log"
+  ],
+  "nodes": [
+    {
+      "id": "speak",
+      "lane": "a",
+      "col": 0,
+      "type": "external",
+      "icon": "person",
+      "label": "自分が話す",
+      "sublabel": "マイクは入れたまま"
+    },
+    {
+      "id": "hear",
+      "lane": "a",
+      "col": 1,
+      "type": "frontend",
+      "icon": "cloud",
+      "label": "文字起こし",
+      "sublabel": "Soniox・xAI Grok"
+    },
+    {
+      "id": "reply",
+      "lane": "a",
+      "col": 2,
+      "type": "backend",
+      "icon": "cloud",
+      "label": "AIが返事",
+      "sublabel": "選んだモデル"
+    },
+    {
+      "id": "voice",
+      "lane": "a",
+      "col": 3,
+      "type": "frontend",
+      "icon": "frontend",
+      "label": "声で返す",
+      "sublabel": "声・口・表情"
+    },
+    {
+      "id": "log",
+      "lane": "b",
+      "col": 3,
+      "type": "database",
+      "icon": "database",
+      "label": "会話を保存",
+      "sublabel": "Macに14日間"
+    },
+    {
+      "id": "review",
+      "lane": "b",
+      "col": 2,
+      "type": "backend",
+      "icon": "success",
+      "label": "AIの評価",
+      "sublabel": "文法と表現"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "speak",
+      "to": "hear"
+    },
+    {
+      "id": "e2",
+      "from": "hear",
+      "to": "reply"
+    },
+    {
+      "id": "e3",
+      "from": "reply",
+      "to": "voice"
+    },
+    {
+      "id": "e4",
+      "from": "voice",
+      "to": "speak",
+      "label": "次のターン",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "e5",
+      "from": "voice",
+      "to": "log"
+    },
+    {
+      "id": "e6",
+      "from": "log",
+      "to": "review",
+      "label": "評価する"
+    },
+    {
+      "id": "e7",
+      "from": "review",
+      "to": "speak",
+      "label": "もう一度練習",
+      "role": "return",
+      "variant": "dashed"
+    }
+  ]
+}

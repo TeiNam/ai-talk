@@ -1,0 +1,130 @@
+{
+  "schema_version": 2,
+  "diagram_type": "workflow",
+  "meta": {
+    "title": "대화 한 턴과 복습",
+    "quality_profile": "showcase",
+    "legend": {
+      "mode": "hidden"
+    },
+    "output": "workflow.ko.html",
+    "locale": "ko"
+  },
+  "lanes": [
+    {
+      "id": "a",
+      "label": "대화"
+    },
+    {
+      "id": "b",
+      "label": "대화가 끝나면"
+    }
+  ],
+  "mainPath": [
+    "speak",
+    "hear",
+    "reply",
+    "voice",
+    "log"
+  ],
+  "nodes": [
+    {
+      "id": "speak",
+      "lane": "a",
+      "col": 0,
+      "type": "external",
+      "icon": "person",
+      "label": "말하기",
+      "sublabel": "마이크는 켜 둔 채"
+    },
+    {
+      "id": "hear",
+      "lane": "a",
+      "col": 1,
+      "type": "frontend",
+      "icon": "cloud",
+      "label": "받아 적기",
+      "sublabel": "Soniox·xAI Grok"
+    },
+    {
+      "id": "reply",
+      "lane": "a",
+      "col": 2,
+      "type": "backend",
+      "icon": "cloud",
+      "label": "AI 답변",
+      "sublabel": "내가 고른 모델"
+    },
+    {
+      "id": "voice",
+      "lane": "a",
+      "col": 3,
+      "type": "frontend",
+      "icon": "frontend",
+      "label": "소리 내기",
+      "sublabel": "목소리·입 모양·표정"
+    },
+    {
+      "id": "log",
+      "lane": "b",
+      "col": 3,
+      "type": "database",
+      "icon": "database",
+      "label": "대화 저장",
+      "sublabel": "내 Mac 에 14일"
+    },
+    {
+      "id": "review",
+      "lane": "b",
+      "col": 2,
+      "type": "backend",
+      "icon": "success",
+      "label": "AI 평가",
+      "sublabel": "문법과 표현"
+    }
+  ],
+  "edges": [
+    {
+      "id": "e1",
+      "from": "speak",
+      "to": "hear"
+    },
+    {
+      "id": "e2",
+      "from": "hear",
+      "to": "reply"
+    },
+    {
+      "id": "e3",
+      "from": "reply",
+      "to": "voice"
+    },
+    {
+      "id": "e4",
+      "from": "voice",
+      "to": "speak",
+      "label": "다음 차례",
+      "role": "return",
+      "variant": "dashed"
+    },
+    {
+      "id": "e5",
+      "from": "voice",
+      "to": "log"
+    },
+    {
+      "id": "e6",
+      "from": "log",
+      "to": "review",
+      "label": "평가하기"
+    },
+    {
+      "id": "e7",
+      "from": "review",
+      "to": "speak",
+      "label": "다시 연습",
+      "role": "return",
+      "variant": "dashed"
+    }
+  ]
+}
