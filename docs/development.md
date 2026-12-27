@@ -1,6 +1,6 @@
 # 개발 안내
 
-Apple Silicon Mac, [Node.js LTS](https://nodejs.org), [Rust stable](https://rustup.rs), Xcode Command Line Tools(`xcode-select --install`)가 필요하다.
+Apple Silicon Mac, [Node.js LTS](https://nodejs.org), [Rust](https://rustup.rs)(버전은 `rust-toolchain.toml`에 고정, rustup이 자동으로 맞춘다), Xcode Command Line Tools(`xcode-select --install`)가 필요하다.
 
 ```bash
 npm install
