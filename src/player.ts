@@ -34,7 +34,8 @@ export function spokenPrefix(characters: string[], endTimes: number[], playedSec
 }
 
 export type PlayerHandlers = {
-  onLevel(level: number): void;
+  /** samples는 방금 잰 소리다. 재생이 끝나 0을 알릴 때는 없다. */
+  onLevel(level: number, samples?: Float32Array): void;
   onStarted(): void;
   onEnded(): void;
 };
@@ -85,7 +86,7 @@ export function createPlayer(ctx: AudioContext, handlers: PlayerHandlers): Playe
 
   const measure = () => {
     analyser.getFloatTimeDomainData(levelBuffer);
-    handlers.onLevel(levelFromRms(rmsOf(levelBuffer)));
+    handlers.onLevel(levelFromRms(rmsOf(levelBuffer)), levelBuffer);
     frame = requestAnimationFrame(measure);
   };
 

@@ -1,5 +1,5 @@
 import { getCurrentWindow, LogicalPosition, LogicalSize } from '@tauri-apps/api/window';
-import { loadMeshAvatar, openAvatar } from 'mesh-avatar';
+import { createVowelDetector, loadMeshAvatar, openAvatar } from 'mesh-avatar';
 import { listen } from '@tauri-apps/api/event';
 import { loadSavedAvatar, selectCharacter } from './avatar-store';
 import {
@@ -363,14 +363,22 @@ const startReply = (messages: Message[], audio: AudioContext | null) => {
     fail(context, error);
   };
 
+  const vowelDetector = createVowelDetector();
   const playerHandlers: PlayerHandlers = {
     onStarted: () => {
       hideHints();
       avatar?.setSpeaking(true);
       dispatch({ type: 'playbackStarted', turn });
     },
-    onLevel: level => {
+    onLevel: (level, samples) => {
       avatar?.setVoiceLevel(level);
+      if (audio && samples) {
+        const { vowel, confidence } = vowelDetector.analyze(samples, audio.sampleRate);
+        // 모음을 못 찾은 프레임은 넘긴다. null을 주면 잡아 둔 입 모양이 풀린다.
+        if (vowel) avatar?.setVoiceVowel(vowel, confidence);
+      } else {
+        avatar?.setVoiceVowel(null);
+      }
       // 매 프레임 불리므로 여기서 글자도 소리에 맞춰 드러낸다.
       if (isCurrent()) render();
     },
