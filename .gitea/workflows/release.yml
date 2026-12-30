@@ -35,7 +35,7 @@ jobs:
       version: ${{ steps.read.outputs.version }}
       is-new: ${{ steps.read.outputs.is-new }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: http://192.168.55.123:3000/ci-actions/checkout@v7
       - id: read
         name: 버전과 기존 릴리스 확인
         run: |
